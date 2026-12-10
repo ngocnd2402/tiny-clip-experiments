@@ -1,0 +1,33 @@
+{
+ "model": "openai/clip-vit-base-patch32",
+ "cifar10": {
+  "n": 10000,
+  "1tmpl": 88.30999732017517,
+  "7tmpl": 89.05999660491943
+ },
+ "cifar100": {
+  "n": 10000,
+  "1tmpl": 63.70999813079834,
+  "7tmpl": 64.60999846458435
+ },
+ "params_M": {
+  "image": 87.849216,
+  "text": 63.428096,
+  "token_embedding": 25.296896,
+  "total": 151.277313
+ },
+ "throughput_per_s": {
+  "image": [
+   3133.5149419095164,
+   3118.745793110283,
+   3109.6327555845087
+  ],
+  "text": [
+   3885.4408933365166,
+   3877.786913995575,
+   3873.124542165238
+  ]
+ },
+ "gpu": "NVIDIA GeForce RTX 2080 Ti",
+ "setup": "batch 256, fp16 autocast, 50 timed batches after 10 warm-up, 3 repeats"
+}

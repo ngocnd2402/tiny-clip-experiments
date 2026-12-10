@@ -1,0 +1,907 @@
+% CLIP seminar slides, CS2311 (Beamer 16:9, Madrid theme, palette shared with chronos_slides)
+\documentclass[aspectratio=169,10pt]{beamer}
+
+\usetheme{Madrid}
+\usepackage{appendixnumberbeamer}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc,backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\graphicspath{{figs/}}
+
+% ---------------------------------------------------------------- colours
+\definecolor{crimson}{HTML}{1F5FA8}
+\definecolor{crimsondark}{HTML}{143C6B}
+\definecolor{crimsonwash}{HTML}{E8F0FA}
+\definecolor{ink}{HTML}{2B2B2B}
+\definecolor{mid}{HTML}{8A8A8A}
+\definecolor{wash}{HTML}{F1F1F1}
+\definecolor{okgreen}{HTML}{1B7F4B}
+\definecolor{warn}{HTML}{B5402A}
+
+\usecolortheme{dolphin}
+\setbeamercolor{structure}{fg=crimson}
+\setbeamercolor{frametitle}{bg=crimson,fg=white}
+\setbeamercolor{title}{bg=crimson,fg=white}
+\setbeamercolor{block title}{bg=crimson,fg=white}
+\setbeamercolor{block body}{bg=crimsonwash,fg=black}
+\setbeamerfont{caption}{size=\scriptsize}
+\setbeamerfont{frametitle}{size=\large}
+\setbeamerfont{footline}{size=\tiny}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[triangle]
+\setbeamertemplate{bibliography item}[text]
+\setbeamercolor{bibliography entry author}{fg=black}
+\setbeamercolor{bibliography entry title}{fg=black}
+\setbeamercolor{bibliography entry location}{fg=black}
+\setbeamercolor{bibliography entry note}{fg=black}
+
+% ---------------------------------------------------------------- macros
+\newcommand{\hl}[1]{\textcolor{crimson}{\textbf{#1}}}
+\newcommand{\Ie}{I^{e}}
+\newcommand{\Te}{T^{e}}
+
+\tikzset{
+  box/.style={draw=mid, rounded corners=2pt, fill=white, align=center, inner sep=3pt, font=\scriptsize, minimum height=0.55cm},
+  red/.style={draw=crimson, fill=crimsonwash, rounded corners=2pt, align=center, inner sep=3pt, font=\scriptsize, minimum height=0.55cm},
+  grey/.style={draw=mid, fill=wash, rounded corners=2pt, align=center, inner sep=3pt, font=\scriptsize, minimum height=0.55cm},
+  arr/.style={-{Stealth[length=4pt]}, thick, color=ink},
+  tile/.style={draw=crimson, fill=crimsonwash, rounded corners=3pt, align=center, inner sep=6pt, text width=3.3cm},
+}
+
+% ---------------------------------------------------------------- metadata
+\title[CLIP]{Learning Transferable Visual Models\\From Natural Language Supervision}
+\subtitle{CLIP: the idea, the loss, zero-shot transfer, and a proposal for a smaller CLIP}
+\author[D.-N. Nguyen, T. Phan]{Duy-Ngoc Nguyen \and Tung Phan}
+\institute[UIT]{CS2311.11.CH, Special Topics in Computer Science}
+\date{December 12, 2026}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+  \begin{center}
+    {\small\color{mid} Radford et al., ICML 2021 \quad \texttt{arXiv:2103.00020}}
+  \end{center}
+\end{frame}
+
+% ================================================================ 1. PROBLEM
+\begin{frame}{The problem: a classifier only knows its label list}
+  \begin{center}
+  \begin{tikzpicture}
+    % left: closed set
+    \node[font=\small\bfseries, color=warn] at (0,2.2) {Standard supervised vision};
+    \node[box] (x1) at (-3.0,0.9) {image};
+    \node[grey] (c1) at (-1.2,0.9) {CNN};
+    \node[box, text width=2.0cm] (s1) at (1.2,0.9) {softmax over\\ \textbf{1000 fixed classes}};
+    \draw[arr] (x1) -- (c1); \draw[arr] (c1) -- (s1);
+    \node[font=\scriptsize, align=center, color=warn] at (0,-0.35) {new concept $\Rightarrow$ new labels $\Rightarrow$ re-train};
+    % right: open set
+    \node[font=\small\bfseries, color=okgreen] at (7.6,2.2) {CLIP};
+    \node[box] (x2) at (4.9,1.4) {image};
+    \node[red] (i2) at (6.6,1.4) {Image Enc.};
+    \node[box, text width=1.8cm] (t2) at (4.9,0.2) {\emph{any} text\\ you write};
+    \node[red] (e2) at (6.6,0.2) {Text Enc.};
+    \node[grey, minimum height=1.6cm] (m2) at (8.8,0.8) {match\\ in a shared\\ space};
+    \draw[arr] (x2) -- (i2); \draw[arr] (t2) -- (e2);
+    \draw[arr] (i2) -- (m2.west |- i2); \draw[arr] (e2) -- (m2.west |- e2);
+    \node[font=\scriptsize, align=center, color=okgreen] at (7.6,-0.75) {new concept $\Rightarrow$ just write it in words};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{2pt}
+  \begin{block}{Research question}
+    Can we learn vision from the text that already accompanies images on the web, the way GPT learns from raw text, and then transfer \hl{zero-shot} by prompting?
+  \end{block}
+\end{frame}
+
+% ================================================================ 2. IDEA
+\begin{frame}{The idea: learn which caption belongs to which image}
+  \begin{center}
+  \begin{tikzpicture}[x=1cm,y=0.75cm]
+    \foreach \i in {1,2,3,4}{
+      \foreach \j in {1,2,3,4}{
+        \ifnum\i=\j
+          \node[draw=crimson, fill=crimson!28, minimum size=0.7cm, inner sep=1pt, font=\scriptsize] at (\j,-\i) {$I_{\i}{\cdot}T_{\j}$};
+        \else
+          \node[draw=mid, fill=wash, minimum size=0.7cm, inner sep=1pt, font=\scriptsize] at (\j,-\i) {$I_{\i}{\cdot}T_{\j}$};
+        \fi
+      }
+    }
+    \foreach \j in {1,2,3,4}{ \node[font=\small] at (\j,0.15) {$T_{\j}$}; }
+    \foreach \i in {1,2,3,4}{ \node[font=\small] at (0.1,-\i) {$I_{\i}$}; }
+    \node[box] (tin) at (2.5,2.7) {$N$ captions};
+    \node[red, minimum width=2.4cm] (te) at (2.5,1.7) {Text Encoder};
+    \draw[arr] (tin) -- (te);
+    \foreach \j in {1,2,3,4}{ \draw[arr] (te.south) -- (\j,0.45); }
+    \node[box] (iin) at (-4.6,-2.5) {$N$ images};
+    \node[red, minimum height=1.4cm] (ie) at (-2.9,-2.5) {Image\\Encoder};
+    \draw[arr] (iin) -- (ie);
+    \foreach \i in {1,2,3,4}{ \draw[arr] (ie.east) -- (-0.15,-\i); }
+    \node[font=\scriptsize, align=left, anchor=west] at (5.1,-1.2) {\textcolor{crimson}{\textbf{diagonal}}: $N$ true pairs\\$\to$ pull together};
+    \node[font=\scriptsize, align=left, anchor=west] at (5.1,-2.3) {\textbf{off-diagonal}: $N^2-N$ wrong pairs\\$\to$ push apart};
+    \node[font=\scriptsize, align=left, anchor=west, color=mid] at (5.1,-3.2) {entry $=$ cosine similarity};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{-4pt}
+  {\footnotesize The whole pre-training task: among the $N\times N$ possible pairings in a batch, find the $N$ that really occurred.}
+\end{frame}
+
+% ================================================================ 3. WHY CONTRASTIVE
+\begin{frame}{Why contrastive rather than generating the caption?}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \begin{itemize}
+        \item A caption is \hl{open-ended}: ``a dog'', ``pepper the aussie pup'' and ``my birthday'' can all describe one photo. Reproducing the exact words is a hard, noisy target.
+        \item Contrastive learning only asks for \emph{relative} compatibility.
+        \item Dropping word order (bag of words) is $3\times$ more efficient than predicting the exact text. The contrastive objective adds another $4\times$: about $12\times$ overall.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.54\textwidth}
+      \begin{center}
+      \includegraphics[width=\textwidth]{fig2.png}\\[1pt]
+      {\tiny Source: Radford et al., 2021, Fig.~2.}
+      \end{center}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 4. DATA
+\begin{frame}{Data: WIT, a 400M-pair dataset built from the web}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[tile] (a) at (0,0)  {{\Huge\textcolor{crimson}{\textbf{400M}}}\\[2pt] (image, text) pairs};
+    \node[tile] (b) at (4.2,0) {{\Huge\textcolor{crimson}{\textbf{500k}}}\\[2pt] search queries};
+    \node[tile] (c) at (8.4,0) {{\Huge\textcolor{crimson}{\textbf{$\le$20k}}}\\[2pt] pairs per query};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{4pt}
+  \begin{itemize}
+    \item Queries: words seen $\ge100$ times in English Wikipedia, high-PMI bigrams, popular article titles, WordNet synsets.
+    \item Capping each query at 20k pairs keeps the data roughly \hl{class-balanced}.
+    \item Text volume comparable to WebText (used for GPT-2). No manual labels at all.
+    \item The dataset is \hl{not released}; LAION and OpenCLIP reproduce the recipe in the open.
+  \end{itemize}
+\end{frame}
+
+% ================================================================ 5. MODEL
+\begin{frame}{Model: two encoders, one linear projection each}
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      \textbf{Image encoder} $f_I$: ResNet-50 to $64\times$ width, or ViT-B/32, B/16, L/14.\\[6pt]
+      \textbf{Text encoder} $f_T$: Transformer, 12 layers, width 512, about 63M parameters; BPE vocabulary 49,152; max 76 tokens; the feature is read at the \texttt{[EOS]} token.\\[6pt]
+      Both towers are trained \hl{from scratch}. A \emph{linear} map (not an MLP) sends each feature to a shared $d_e$-dimensional space.
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{center}
+      \begin{tikzpicture}[y=0.7cm]
+        \node[box] (img) at (0,0) {image $x$};
+        \node[red] (fi) at (0,-1.1) {$f_I$ (ResNet / ViT)};
+        \node[red] (wi) at (0,-2.2) {$W_I$ (linear)};
+        \node[grey,fill=crimson!20] (ie) at (0,-3.3) {$\Ie=\dfrac{W_I^{\!\top} f_I(x)}{\lVert W_I^{\!\top} f_I(x)\rVert}$};
+        \node[box] (txt) at (4.4,0) {text $y$};
+        \node[red] (ft) at (4.4,-1.1) {$f_T$ (Transformer)};
+        \node[red] (wt) at (4.4,-2.2) {$W_T$ (linear)};
+        \node[grey,fill=crimson!20] (te) at (4.4,-3.3) {$\Te=\dfrac{W_T^{\!\top} f_T(y)}{\lVert W_T^{\!\top} f_T(y)\rVert}$};
+        \foreach \a/\b in {img/fi,fi/wi,wi/ie,txt/ft,ft/wt,wt/te}{\draw[arr] (\a) -- (\b);}
+        \draw[arr, color=crimson] (ie.east) -- node[above,font=\scriptsize]{$\cos$} (te.west);
+      \end{tikzpicture}
+      \end{center}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 7. LOSS STEP 1
+\begin{frame}{The loss, step 1: image $\to$ text as an $N$-way classification}
+  A batch of $N$ pairs gives unit vectors $\Ie_i,\Te_i$. Scale their cosine by a learned temperature $\tau$:
+  \[
+    s_{ij}=\frac{\langle \Ie_i,\Te_j\rangle}{\tau}.
+  \]
+  Image $i$ must pick its caption among the $N$ captions in the batch:
+  \[
+    p(j\mid i)=\frac{e^{s_{ij}}}{\sum_{k=1}^{N}e^{s_{ik}}}.
+  \]
+  The right answer is $j=i$, so the loss is the cross-entropy:
+  \[
+    \mathcal{L}_{I\to T}=-\frac1N\sum_{i=1}^{N}\log p(i\mid i)
+    =-\frac1N\sum_{i=1}^{N}\log\frac{e^{s_{ii}}}{\sum_{k}e^{s_{ik}}}.
+  \]
+  \begin{block}{Reading it}
+    Each image sees $N-1$ wrong captions as negatives, taken \hl{for free} from the rest of the batch.
+  \end{block}
+\end{frame}
+
+% ================================================================ 8. LOSS STEP 2
+\begin{frame}{The loss, step 2: make it symmetric}
+  Do the same from the text side: caption $j$ must pick its image among $N$ images.
+  \[
+    q(i\mid j)=\frac{e^{s_{ij}}}{\sum_{k}e^{s_{kj}}},
+    \qquad
+    \mathcal{L}_{T\to I}=-\frac1N\sum_{j=1}^{N}\log\frac{e^{s_{jj}}}{\sum_{k}e^{s_{kj}}}.
+  \]
+  \[
+    \boxed{\;\mathcal{L}_{\text{CLIP}}=\tfrac12\bigl(\mathcal{L}_{I\to T}+\mathcal{L}_{T\to I}\bigr)\;}
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Matrix view}
+        $S=(s_{ij})\in\mathbb{R}^{N\times N}$.\\
+        $\mathcal{L}_{I\to T}$: softmax cross-entropy on each \hl{row}.\\
+        $\mathcal{L}_{T\to I}$: softmax cross-entropy on each \hl{column}.\\
+        Label $=$ the diagonal in both cases.
+      \end{block}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{block}{This is InfoNCE}
+        With one direction only it is exactly the InfoNCE loss of contrastive predictive coding; CLIP just applies it twice and averages.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 9. WORKED EXAMPLE
+\begin{frame}{A worked example with $N=3$ and $\tau=0.1$}
+  \begin{columns}[T]
+    \begin{column}{0.42\textwidth}
+      \begin{center}
+      \begin{tikzpicture}[x=1.05cm,y=0.85cm]
+        \foreach \i/\a/\b/\c in {1/3.0/0.5/1.0, 2/0.5/2.0/1.5, 3/1.5/0.5/2.5}{
+          \node[font=\small] at (0,-\i) {$I_{\i}$};
+          \node[draw, minimum size=0.8cm, inner sep=1pt, font=\small, fill=wash, draw=mid] at (1,-\i) {\a};
+          \node[draw, minimum size=0.8cm, inner sep=1pt, font=\small, fill=wash, draw=mid] at (2,-\i) {\b};
+          \node[draw, minimum size=0.8cm, inner sep=1pt, font=\small, fill=wash, draw=mid] at (3,-\i) {\c};
+        }
+        \node[draw=crimson, fill=crimson!28, minimum size=0.8cm, inner sep=1pt, font=\small\bfseries] at (1,-1) {3.0};
+        \node[draw=crimson, fill=crimson!28, minimum size=0.8cm, inner sep=1pt, font=\small\bfseries] at (2,-2) {2.0};
+        \node[draw=crimson, fill=crimson!28, minimum size=0.8cm, inner sep=1pt, font=\small\bfseries] at (3,-3) {2.5};
+        \foreach \j in {1,2,3}{ \node[font=\small] at (\j,-0.1) {$T_{\j}$}; }
+      \end{tikzpicture}
+      \end{center}
+      {\scriptsize Logits $s_{ij}=\cos/\tau$. Cosines before scaling: $0.30, 0.05, 0.10\,/\,0.05, 0.20, 0.15\,/\,0.15, 0.05, 0.25$.}
+    \end{column}
+    \begin{column}{0.56\textwidth}
+      \small
+      \textbf{Row 2} (image $I_2$ against 3 captions), softmax of $(0.5,\,2.0,\,1.5)$:
+      \[ p=(0.12,\;\mathbf{0.55},\;0.33),\qquad -\log p_{22}=0.60 \]
+      \vspace{-4pt}
+      \begin{center}
+      \begin{tabular}{@{}lccc@{}}
+        \toprule
+        & $i{=}1$ & $i{=}2$ & $i{=}3$ \\ \midrule
+        row loss $-\log p(i|i)$ & 0.20 & 0.60 & 0.41 \\
+        column loss $-\log q(i|i)$ & 0.27 & 0.37 & 0.46 \\ \bottomrule
+      \end{tabular}
+      \end{center}
+      \[
+        \mathcal{L}_{I\to T}=0.403,\quad
+        \mathcal{L}_{T\to I}=0.367,\quad
+        \mathcal{L}_{\text{CLIP}}=\mathbf{0.385}
+      \]
+      {\scriptsize Chance level is $\ln 3=1.099$. A perfect model drives the loss to $0$.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 11. TEMPERATURE
+\begin{frame}{Why a temperature $\tau$?}
+  \begin{columns}[T]
+    \begin{column}{0.46\textwidth}
+      Cosines lie in $[-1,1]$, so without scaling the softmax stays almost flat.
+      \begin{center}
+      \small
+      \begin{tabular}{@{}lc@{}}
+        \toprule
+        $\tau$ & $\mathcal{L}_{\text{CLIP}}$ on our $3\times3$ \\ \midrule
+        $1$ & 0.997 \\
+        $0.1$ & 0.385 \\
+        $0.01$ & 0.001 \\ \bottomrule
+      \end{tabular}
+      \end{center}
+      {\scriptsize Chance level $\ln 3=1.099$: at $\tau=1$ the model can barely express confidence.}\\[6pt]
+      \begin{block}{In CLIP}
+        \footnotesize
+        $\tau$ is \hl{learned}, initialised to $0.07$, and clipped so the logit scale $1/\tau$ never exceeds $100$ (paper, Sec.~2.5).
+      \end{block}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{center}
+      \begin{tikzpicture}
+        \begin{axis}[
+          ybar, width=7.0cm, height=5.2cm, bar width=6pt, ymin=0, ymax=1.08,
+          xtick={1,2,3}, xticklabels={$T_1$,$T_2$ (true),$T_3$},
+          ylabel={\scriptsize $p(j\mid i{=}2)$},
+          tick label style={font=\scriptsize},
+          legend style={font=\scriptsize, at={(0.5,1.02)}, anchor=south, legend columns=3},
+          enlarge x limits=0.25]
+          \addplot[fill=mid!60, draw=mid] coordinates {(1,0.306) (2,0.356) (3,0.338)};
+          \addplot[fill=crimson, draw=crimson] coordinates {(1,0.122) (2,0.547) (3,0.331)};
+          \addplot[fill=okgreen, draw=okgreen] coordinates {(1,0.0) (2,0.993) (3,0.007)};
+          \legend{$\tau=1$,$\tau=0.1$,$\tau=0.01$}
+        \end{axis}
+      \end{tikzpicture}
+      \end{center}
+      {\scriptsize Small $\tau$ sharpens the softmax, so the loss focuses on the closest competitors.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 13. ZERO-SHOT
+\begin{frame}{Zero-shot transfer: the text encoder writes the classifier}
+  \begin{center}
+  \begin{tikzpicture}[scale=1.08, transform shape]
+    \node[box] (img) at (0,1.3) {image $x$};
+    \node[red] (ie) at (2.2,1.3) {Image Encoder};
+    \node[grey] (I) at (4.5,1.3) {$\Ie(x)$};
+    \node[box, text width=3.2cm] (prm) at (0,-0.6) {``A photo of a \{plane\}.''\\``A photo of a \{car\}.''\\``A photo of a \{dog\}.''};
+    \node[red] (te) at (2.9,-0.6) {Text Encoder};
+    \node[grey] (T) at (5.4,-0.6) {$\Te_1,\dots,\Te_K$};
+    \node[red] (sim) at (8.0,0.35) {$\langle\Ie,\Te_k\rangle$\\$\operatorname{argmax}_k$};
+    \node[box] (out) at (10.2,0.35) {``dog''};
+    \draw[arr] (img) -- (ie); \draw[arr] (ie) -- (I);
+    \draw[arr] (prm) -- (te); \draw[arr] (te) -- (T);
+    \draw[arr] (I.east) -- (sim.north west); \draw[arr] (T.east) -- (sim.south west);
+    \draw[arr] (sim) -- (out);
+  \end{tikzpicture}
+  \end{center}
+  Stack the $K$ class embeddings as the columns of a matrix $W=[\Te_1,\dots,\Te_K]$:
+  \[
+    P(y=k\mid x)=\operatorname{softmax}_k\!\Bigl(\tfrac1\tau\,\Ie(x)^{\!\top}W\Bigr)_k .
+  \]
+  \vspace{-4pt}
+  {\small This is a \hl{linear classifier} whose weights $W$ are generated by the text encoder from words: a hypernetwork. The label set is chosen at test time.}
+\end{frame}
+
+% ================================================================ 14. PROMPTS
+\begin{frame}{Prompts matter: polysemy and ensembling}
+  \begin{columns}[T]
+    \begin{column}{0.54\textwidth}
+      \begin{itemize}
+        \item A bare class name is ambiguous: ``crane'' (bird or machine), ``boxer'' (dog or athlete).
+        \item Training text is a sentence, test text is one word: a distribution gap.
+        \item Fix: a template such as ``A photo of a \{label\}.'', or with context, ``\ldots, a type of pet.''
+      \end{itemize}
+      \vspace{2pt}
+      \textbf{Ensembling:} average $M$ templates per class, then re-normalise
+      \[
+        \Te_k=\frac{\sum_{m=1}^{M}\Te\bigl(\text{tmpl}_m(c_k)\bigr)}{\bigl\lVert\sum_{m=1}^{M}\Te\bigl(\text{tmpl}_m(c_k)\bigr)\bigr\rVert}.
+      \]
+      {\footnotesize On ImageNet: 80 prompts give $+3.5$ points over the default template; with prompt engineering, almost $+5$. No extra inference cost.}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{center}
+      \includegraphics[width=\textwidth]{fig4.png}\\[1pt]
+      {\tiny Source: Radford et al., 2021, Fig.~4 (average over 36 datasets).}
+      \end{center}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 15. RESULTS
+\begin{frame}{Results in four numbers}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[tile] (a) at (0,0)   {{\Huge\textcolor{crimson}{\textbf{76.2\%}}}\\[2pt] \footnotesize ImageNet zero-shot top-1, matching supervised ResNet-50 without its 1.28M labels};
+    \node[tile] (b) at (4.1,0) {{\Huge\textcolor{crimson}{\textbf{16/27}}}\\[2pt] \footnotesize datasets where zero-shot beats a linear probe on ResNet-50 features};
+    \node[tile] (c) at (8.2,0) {{\Huge\textcolor{crimson}{\textbf{21/27}}}\\[2pt] \footnotesize datasets where a linear probe on CLIP beats Noisy Student EfficientNet-L2};
+  \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Zero-shot CLIP vs. a linear probe on ResNet-50, dataset by dataset}
+  \begin{columns}[T]
+    \begin{column}{0.4\textwidth}
+      \begin{center}
+      \includegraphics[height=6.3cm]{fig5.png}\\[1pt]
+      {\tiny Source: Radford et al., 2021, Fig.~5.}
+      \end{center}
+    \end{column}
+    \begin{column}{0.58\textwidth}
+      Bars show $\Delta=$ zero-shot CLIP $-$ supervised linear probe (positive: zero-shot wins).
+      \begin{block}{Wins on 16 of 27}
+        \footnotesize StanfordCars $+28.9$, Country211 $+23.2$, Food101 $+22.5$, Kinetics700 $+14.5$: concepts that web captions describe often, and verbs that ImageNet-style nouns miss.
+      \end{block}
+      \begin{block}{Loses on 11 of 27}
+        \footnotesize EuroSAT $-37.1$, KITTI distance $-34.0$, PatchCamelyon $-19.5$, GTSRB $-18.4$, CLEVRCounts $-18.2$: specialised, abstract or systematic tasks.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 17. LIMITATIONS
+\begin{frame}{Limitations}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Stated in the paper}
+      \begin{itemize}
+        \item Zero-shot only matches a \emph{weak} baseline (ResNet-50). Reaching state of the art would need about $1000\times$ more compute.
+        \item Weak on specialised, abstract and fine-grained tasks.
+        \item Brittle outside its pre-training data: logistic regression on raw pixels beats it on MNIST.
+        \item Chooses among given concepts; cannot generate new outputs.
+        \item Inherits social biases of web data.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \textbf{Shown by later work}
+      \begin{itemize}
+        \item \hl{Compositionality}: acts like a bag of words, weak on attribute binding and word order (Yuksekgonul et al., ICLR 2023).
+        \item \hl{Modality gap}: image and text embeddings sit in separate regions of the sphere (Liang et al., NeurIPS 2022).
+        \item \hl{Size and cost}: zero-shot quality needs large, slow encoders. This is what our proposal targets.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 20. PROPOSAL: MOTIVATION
+\begin{frame}{Our proposal: a smaller CLIP that keeps zero-shot transfer}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Why size matters}
+      \begin{itemize}
+        \item The headline 76.2\% comes from the \hl{largest} model, ViT-L/14@336px.
+        \item CLIP is now a building block (Stable Diffusion, LLaVA, open-vocabulary detection): its size and latency are paid again in every system built on top of it.
+        \item Training a CLIP from scratch is costly: the largest models took \hl{12--18 days on 256--592 V100 GPUs} (paper, Sec.~2.5).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Research question}
+        Can we shrink CLIP ViT-B/32 to \hl{about 56\% of its parameters} (both transformers roughly halved) and keep its zero-shot transfer, without training a small CLIP from scratch?
+      \end{block}
+      \begin{block}{Our part: re-test TinyCLIP's recipe}
+        Compress CLIP \emph{itself} with the technique of \textbf{TinyCLIP} (Wu et al., ICCV 2023): weight inheritance and affinity mimicking. CLIP ViT-B/32 is both the \hl{baseline} and the \hl{teacher}.
+      \end{block}
+      {\scriptsize\color{mid} Not a new method: a controlled re-test of the paper's recipe under a small budget.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ NEW: PAPER VS OUR PART
+\begin{frame}{The TinyCLIP paper and our part}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{TinyCLIP paper (Wu et al., ICCV 2023)}
+        \small
+        \begin{itemize}
+          \item A compression method: weight inheritance, affinity mimicking, several stages.
+          \item Compresses CLIP, among others ViT-B/32, into smaller students.
+          \item Trained on LAION-400M with 8 GPUs and a large batch.
+          \item Code is public; we use it \hl{unchanged}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Our part}
+        \small
+        \begin{itemize}
+          \item \hl{Not a new method}: a controlled re-test of the recipe.
+          \item The same data for every student: CC3M ($\approx$3M pairs), one GPU, batch 256.
+          \item Four models, three hypotheses (H1--H3), evaluated by ourselves: zero-shot CIFAR, Flickr30k and COCO retrieval, parameters, throughput.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{6pt}
+  \begin{block}{Question}
+    With less than 1\% of the paper's data and one GPU, how much zero-shot transfer survives, and which part of the recipe matters?
+  \end{block}
+\end{frame}
+
+% ================================================================ 21. PROPOSAL: OVERVIEW
+\begin{frame}{Proposal: compressing CLIP with TinyCLIP's technique}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[red, text width=3.3cm, minimum height=1.1cm] (tea) at (0,1.5) {\textbf{Teacher: CLIP ViT-B/32}\\ this paper's model, frozen};
+    \node[red, text width=3.3cm, minimum height=1.1cm, fill=white] (stu) at (0,-1.5) {\textbf{Student: CLIP-small}\\ a pruned copy of the teacher, trained};
+    \node[grey, text width=2.5cm] (at) at (4.4,1.5) {teacher affinity $A^{t}$\\ ($N\times N$ softmax)};
+    \node[grey, text width=2.5cm] (as) at (4.4,-1.5) {student affinity $A^{s}$\\ ($N\times N$ softmax)};
+    \draw[arr] (tea) -- (at);
+    \draw[arr] (stu) -- (as);
+    \draw[arr, color=crimson, dashed] (at) -- node[right, font=\scriptsize, align=left, color=crimson] {\textbf{(1) affinity mimicking}\\ $A^{t}$ is the target for $A^{s}$} (as);
+    \draw[arr, color=crimson] (tea) -- node[left, font=\scriptsize, align=right, color=crimson] {\textbf{(2) weight inheritance}\\ start from a subset\\ of CLIP's own weights} (stu);
+    \node[font=\scriptsize\bfseries, color=crimson] at (9.3,2.3) {(3) multi-stage};
+    \node[box, minimum width=1.3cm] (m1) at (9.3,1.5) {100\%};
+    \node[box, minimum width=1.3cm] (m2) at (9.3,0.25) {75\%};
+    \node[red, minimum width=1.3cm] (m3) at (9.3,-1.0) {50\%};
+    \foreach \a/\b in {m1/m2,m2/m3}{ \draw[arr] (\a) -- (\b); }
+    \node[font=\tiny, color=mid, align=center] at (9.3,-1.8) {our target: transformers\\ halved ($\approx$56\% of all\\ parameters)};
+  \end{tikzpicture}
+  \end{center}
+  \vspace{-2pt}
+  {\footnotesize (1) gives a richer training signal than one-hot labels, (2) starts the student from CLIP's own weights, (3) shrinks the model in 25\% steps instead of one big cut. The teacher is always the original CLIP.}\\[2pt]
+  {\tiny Method: Wu et al., ICCV 2023, Sec.~3. With 25\% steps, a 50\% target takes two stages.}
+\end{frame}
+
+% ================================================================ 22. PROPOSAL: AFFINITY MIMICKING
+\begin{frame}{Proposal: affinity mimicking is the CLIP loss with soft targets}
+  In the notation of our loss slides, the \emph{affinities} are the row and column softmaxes of $S$:
+  $A_{I2T}(i,j)=p(j\mid i)$ and $A_{T2I}(i,j)=q(i\mid j)$.
+  \[
+    \mathcal{L}_{\text{distill}}=\mathrm{CE}\bigl(A^{s}_{I2T},A^{t}_{I2T}\bigr)+\mathrm{CE}\bigl(A^{s}_{T2I},A^{t}_{T2I}\bigr),
+    \qquad
+    \mathrm{CE}(A^{s},A^{t})=-\frac1N\sum_{i}\sum_{j}A^{t}(i,j)\log A^{s}(i,j).
+  \]
+  \vspace{-8pt}
+  {\tiny TinyCLIP Eq.~2--3. The expanded CE and the link to $p,q$ are our notation.}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{center}
+      \begin{tikzpicture}[x=0.66cm,y=0.52cm, cell/.style={minimum width=0.62cm, minimum height=0.48cm, inner sep=0pt, font=\tiny}]
+        \node[font=\scriptsize\bfseries] at (2,0.1) {CLIP target: $I$};
+        \foreach \i in {1,2,3}{\foreach \j in {1,2,3}{
+          \ifnum\i=\j
+            \node[cell, draw=crimson, fill=crimson!28] at (\j,-\i) {1};
+          \else
+            \node[cell, draw=mid, fill=wash] at (\j,-\i) {0};
+          \fi }}
+        \node[font=\scriptsize\bfseries] at (7,0.1) {TinyCLIP target: $A^{t}_{I2T}$};
+        \foreach \i/\a/\b/\c in {1/0.82/0.07/0.11, 2/0.12/0.55/0.33, 3/0.24/0.09/0.67}{
+          \node[cell, draw=mid, fill=wash] at (6,-\i) {\a};
+          \node[cell, draw=mid, fill=wash] at (7,-\i) {\b};
+          \node[cell, draw=mid, fill=wash] at (8,-\i) {\c};
+        }
+        \node[cell, draw=crimson, fill=crimson!28] at (6,-1) {0.82};
+        \node[cell, draw=crimson, fill=crimson!28] at (7,-2) {0.55};
+        \node[cell, draw=crimson, fill=crimson!28] at (8,-3) {0.67};
+      \end{tikzpicture}
+      \end{center}
+      {\tiny Illustrative: the rows of our $3\times3$ worked example ($\tau=0.1$) used as a teacher.}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Reading it}
+        \footnotesize
+        \begin{itemize}
+          \item With $A^{t}=I$ the two terms are exactly our $\mathcal{L}_{I\to T}$ and $\mathcal{L}_{T\to I}$: CLIP is the special case (TinyCLIP's $L_0$).
+          \item Soft targets also say \emph{how wrong} each wrong caption is (for $I_2$, $T_3$ is closer than $T_1$), as in knowledge distillation (Hinton et al., 2015).
+          \item The \hl{alignment itself} is distilled: the student copies how the teacher relates every image to every caption in the batch, not the image or text features alone.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 23. PROPOSAL: WEIGHT INHERITANCE
+\begin{frame}{Proposal: weight inheritance and multi-stage distillation}
+  \begin{columns}[T]
+    \begin{column}{0.54\textwidth}
+      \textbf{Manual inheritance.} TinyCLIP's redundancy analysis: the text encoder is redundant in \hl{depth}, the image encoder in \hl{width}. So the student keeps $k$ uniformly spaced text layers and the first $k$ image channels.\\[6pt]
+      \textbf{Automatic inheritance} (learnable masks with a sparsity loss) is TinyCLIP's other option; \hl{we use manual inheritance}.
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{center}
+      \begin{tikzpicture}
+        \node[box, minimum width=0.95cm] (n1) at (0,0) {100\%};
+        \node[box, minimum width=0.95cm] (n2) at (1.55,0) {75\%};
+        \node[red, minimum width=0.95cm] (n3) at (3.1,0) {50\%};
+        \foreach \a/\b in {n1/n2,n2/n3}{ \draw[arr] (\a) -- (\b); }
+      \end{tikzpicture}
+      \end{center}
+      {\scriptsize Each stage: inherit weights from the previous stage $\to$ distil from the \emph{original} teacher.}\\[6pt]
+      \begin{block}{Why inherit weights?}
+        \footnotesize A randomly initialised student must learn image--text alignment from scratch. Inherited weights start it close to the teacher, so distillation should converge much faster; several small cuts avoid discarding too many useful weights at once.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ NEW: QUANTIZATION
+\begin{frame}{Compression vs. quantization: what is different?}
+  \begin{center}
+  \small
+  \begin{tabular}{@{}p{3.0cm}p{4.6cm}p{4.6cm}@{}}
+    \toprule
+     & Quantization & TinyCLIP (our part) \\ \midrule
+    What changes & bits per weight (e.g.\ 32 $\to$ 8) & number of layers and channels \\[2pt]
+    Architecture & the same & smaller \\[2pt]
+    Retraining & usually none (post-training) & needed (distillation) \\[2pt]
+    What shrinks & memory; speed only with hardware support & parameters and compute, on any hardware \\ \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{4pt}
+  \begin{block}{What we measured}
+    \footnotesize
+    \textbf{Speed} (RTX 2080 Ti, fp16, batch 256): $151.3\text{M} \to 84.2\text{M}$ parameters (56\%); image tower $3027 \to 5309$ img/s ($1.75\times$), text tower $3816 \to 7096$ /s ($1.86\times$).\\[2pt]
+    \textbf{int8 weights} (accuracy only): CLIP $303 \to 152$ MB, TinyCLIP $168 \to 85$ MB. The trained TinyCLIP loses at most 0.2 points on all six measures; CLIP itself moves by at most 1.5 (CIFAR-100).
+  \end{block}
+  \begin{block}{Reading it}
+    \footnotesize
+    For storage alone, int8 CLIP (152 MB) beats fp16 TinyCLIP (168 MB). TinyCLIP's gain is compute, and the two combine (85 MB).
+  \end{block}
+\end{frame}
+
+% ================================================================ 24. PROPOSAL: PLAN
+\begin{frame}{Our study: four models and three hypotheses}
+  \begin{center}
+  \scriptsize
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Model & Size & Training & Role \\ \midrule
+    CLIP ViT-B/32 (OpenAI) & 100\% & released weights & \textbf{Baseline}, teacher \\
+    CLIP-small, plain loss & $\approx$56\% & inherited weights + one-hot CLIP loss & Ablation: no distillation \\
+    CLIP-small, random init & $\approx$56\% & random weights + affinity mimicking & Ablation: no inheritance \\
+    \textbf{CLIP-small, TinyCLIP} & $\approx$56\% & inherited weights + affinity mimicking & \textbf{Proposed} \\ \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{2pt}
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}
+      \begin{block}{Hypotheses}
+        \footnotesize
+        \begin{enumerate}
+          \item The proposed CLIP-small stays close to CLIP ViT-B/32 in zero-shot accuracy, with about 56\% of the parameters.
+          \item Affinity mimicking beats the plain CLIP loss on the same CLIP-small.
+          \item Weight inheritance beats random initialisation at the same budget.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{block}{Setup (tentative)}
+        \footnotesize
+        \begin{itemize}
+          \item Data: CC3M ($\approx$3M pairs), the same budget for every student.
+          \item Hardware: a single GPU.
+          \item Metrics: zero-shot CIFAR-10/100, Flickr30k and COCO retrieval, parameters, throughput (ImageNet if we get access).
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{4pt}
+  {\scriptsize\color{mid} Results on the next slide.}
+\end{frame}
+
+% ================================================================ NEW: RESULTS
+\begin{frame}{Results on all of CC3M}
+  \begin{center}
+  \footnotesize\renewcommand{\arraystretch}{0.85}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    Model & Params & CIFAR-10 & CIFAR-100 & Flickr t2i R@1 & COCO t2i R@1 \\ \midrule
+    CLIP ViT-B/32 (teacher) & 151.3M & 88.3 & 63.7 & 58.8 & 30.4 \\ \midrule
+    \textbf{TinyCLIP} 75\% (inherit + affinity) & 115.4M & \textbf{79.2} & \textbf{47.6} & \textbf{44.7} & \textbf{22.1} \\
+    \textbf{TinyCLIP} 50\% (inherit + affinity) & 84.2M & \textbf{75.2} & \textbf{43.7} & \textbf{40.2} & \textbf{20.2} \\
+    Plain loss 75\% (inherit + one-hot) & 115.4M & 76.9 & 39.0 & 34.1 & 16.5 \\
+    Plain loss 50\% (inherit + one-hot) & 84.2M & 69.6 & 33.6 & 28.6 & 14.5 \\
+    Random init + affinity (6 epochs) & 84.2M & 45.0 & 16.4 & 15.0 & 7.2 \\ \midrule
+    $^\dagger$Plain loss, fixed $\tau=1/50$ & 84.2M & 43.2 & 17.0 & 16.7 & 7.8 \\
+    $^\dagger$One cut, no 75\% stage & 84.2M & 52.4 & 19.9 & 24.4 & 10.8 \\ \bottomrule
+  \end{tabular}
+  \end{center}
+  {\scriptsize\color{mid} All 576 CC3M shards (2.9M pairs), 3 epochs per stage (6 for random init), one seed. Zero-shot with one template; retrieval R@1 in \%. $^\dagger$Small-scale run (first 50 shards, 2 epochs per stage); the two full runs are still in progress.}
+  \vspace{1pt}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{What it shows}
+        \footnotesize
+        \begin{itemize}
+          \item H2 holds: at 50\%, affinity mimicking beats the plain loss by 5.6 to 11.6 points on all four columns.
+          \item H1 only in part: 50\% model keeps about 70\% of CLIP's retrieval recall; CIFAR-100 is 20 points lower.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Why not to over-read it}
+        \footnotesize
+        \begin{itemize}
+          \item H3 holds: random init, with twice the epochs, is 27 points lower on CIFAR-100 than inheritance. Fixed $\tau$ and one cut are still small-scale.
+          \item One seed, CC3M instead of LAION-400M.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ NEW: LIMITS AND PLAN
+\begin{frame}{Limits of our setup and plan for the final report}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Where we differ from the paper}
+        \small
+        \begin{itemize}
+          \item CC3M instead of LAION-400M: less than 1\% of the data.
+          \item One RTX 2080 Ti, batch 256, learning rate $10^{-4}$ not tuned.
+          \item One seed, no confidence interval yet.
+          \item No ImageNet yet; the ``50\%'' model has 56\% of all parameters, because the 25M token embedding is not pruned.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{block}{Plan (report due 10 Jan 2027)}
+        \small
+        \begin{enumerate}
+          \item Finish the extra runs on all of CC3M (random init, fixed $\tau$, one cut).
+          \item Add more zero-shot datasets if time allows.
+          \item Analyse H1--H3 and report the limits.
+          \item Write the report, with the code and the base code cited.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 19. TAKEAWAYS
+\begin{frame}{Take-aways}
+  \begin{enumerate}
+    \setlength{\itemsep}{6pt}
+    \item \hl{Objective}: predicting which text matches which image is about $12\times$ more efficient than generating the text.
+    \item \hl{Loss}: symmetric InfoNCE on a huge batch, $\mathcal{L}=\tfrac12(\mathcal{L}_{I\to T}+\mathcal{L}_{T\to I})$, with a learned temperature.
+    \item \hl{Interface}: class embeddings $W$ produced by the text encoder turn any label set into a classifier.
+    \item \hl{Scale and robustness}: 400M web pairs buy transfer and effective robustness, but not everything (MNIST, counting, compositionality).
+    \item \hl{Our part}: re-test TinyCLIP's recipe on CLIP ViT-B/32 under a small budget (CC3M, one GPU, 56\% of the parameters); results on all of CC3M today, remaining ablations in the final report.
+  \end{enumerate}
+  \vspace{6pt}
+  \begin{block}{For discussion}
+    \small
+    Why average the two directions? What happens to the gradient if $\tau\to0$? Does robustness come from the loss or the data?
+  \end{block}
+\end{frame}
+
+% ================================================================ REFERENCES
+\begin{frame}[allowframebreaks]{References}
+  \footnotesize
+  \begin{thebibliography}{9}
+    \bibitem{clip} A.~Radford, J.~W.~Kim, C.~Hallacy et al. \emph{Learning Transferable Visual Models From Natural Language Supervision.} ICML 2021. arXiv:2103.00020.
+    \bibitem{nce} A.~van den Oord, Y.~Li, O.~Vinyals. \emph{Representation Learning with Contrastive Predictive Coding.} arXiv:1807.03748, 2018.
+    \bibitem{aro} M.~Yuksekgonul et al. \emph{When and why vision-language models behave like bags-of-words, and what to do about it?} ICLR 2023.
+    \bibitem{gap} V.~Liang et al. \emph{Mind the Gap: Understanding the Modality Gap in Multi-modal Contrastive Representation Learning.} NeurIPS 2022.
+    \bibitem{openclip} M.~Cherti et al. \emph{Reproducible scaling laws for contrastive language-image learning.} CVPR 2023.
+    \bibitem{sd} R.~Rombach et al. \emph{High-Resolution Image Synthesis with Latent Diffusion Models.} CVPR 2022.
+    \bibitem{llava} H.~Liu, C.~Li, Q.~Wu, Y.~J.~Lee. \emph{Visual Instruction Tuning.} NeurIPS 2023.
+    \bibitem{vild} X.~Gu, T.-Y.~Lin, W.~Kuo, Y.~Cui. \emph{Open-vocabulary Object Detection via Vision and Language Knowledge Distillation.} ICLR 2022.
+    \bibitem{laion} C.~Schuhmann et al. \emph{LAION-5B: An Open Large-Scale Dataset for Training Next Generation Image-Text Models.} NeurIPS 2022.
+    \bibitem{tinyclip} K.~Wu, H.~Peng, Z.~Zhou et al. \emph{TinyCLIP: CLIP Distillation via Affinity Mimicking and Weight Inheritance.} ICCV 2023.
+    \bibitem{kd} G.~Hinton, O.~Vinyals, J.~Dean. \emph{Distilling the Knowledge in a Neural Network.} arXiv:1503.02531, 2015.
+  \end{thebibliography}
+\end{frame}
+
+% ================================================================ BACKUP
+\appendix
+
+\begin{frame}{The paper's overview, in one figure}
+  \begin{center}
+    \includegraphics[width=0.96\textwidth]{fig1.png}
+  \end{center}
+  \vspace{-2pt}
+  {\footnotesize \textbf{(1)} contrastive pre-training of both encoders \quad
+  \textbf{(2)} at test time, class names become prompts, encoded by the text encoder \quad
+  \textbf{(3)} the image is matched to the nearest class embedding.}\\[2pt]
+  {\tiny Source: Radford et al., 2021, Fig.~1.}
+\end{frame}
+
+% ================================================================ 6. LOSS INTUITION
+\begin{frame}{The loss, intuition: moving points on a sphere}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{center}
+      \begin{tikzpicture}
+        \draw[thick, color=mid] (0,0) circle (2.0);
+        \draw[arr, color=crimson, line width=1.3pt] (0,0) -- (50:2.0) node[above right, font=\small, color=crimson] {$\Ie_i$};
+        \draw[arr, color=okgreen, line width=1.3pt] (0,0) -- (80:2.0) node[above, font=\small, color=okgreen] {$\Te_i$};
+        \draw[arr, color=warn, line width=1.3pt] (0,0) -- (200:2.0) node[left, font=\small, color=warn] {$\Te_j$};
+        \draw[arr, color=warn, line width=1.3pt] (0,0) -- (300:2.0) node[below right, font=\small, color=warn] {$\Te_k$};
+        \draw[<->, color=okgreen, thick] (50:1.1) arc (50:80:1.1);
+        \node[font=\scriptsize, color=okgreen] at (66:1.45) {pull};
+        \node[font=\scriptsize, color=warn] at (125:1.0) {push};
+      \end{tikzpicture}
+      \end{center}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      All embeddings live on the unit sphere, so
+      \[ \langle \Ie,\Te\rangle=\cos\theta\in[-1,1]. \]
+      For image $i$ the loss should
+      \begin{itemize}
+        \item \textcolor{okgreen}{\textbf{raise}} $\cos\theta$ with its own caption $\Te_i$,
+        \item \textcolor{warn}{\textbf{lower}} $\cos\theta$ with the other captions $\Te_j,\Te_k,\dots$
+      \end{itemize}
+      and do the same for each caption against all images. The loss slides turn this into one formula.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 10. GRADIENT
+\begin{frame}{What the gradient does}
+  For row $i$, since $\mathcal{L}_i=-s_{ii}+\log\sum_k e^{s_{ik}}$ and $p_{ij}=e^{s_{ij}}/\sum_k e^{s_{ik}}$:
+  \[
+    \frac{\partial \mathcal{L}_i}{\partial s_{ij}}=p_{ij}-\delta_{ij},
+    \qquad
+    \frac{\partial \mathcal{L}_i}{\partial \Ie_i}=\frac1\tau\Bigl(\sum_j p_{ij}\Te_j-\Te_i\Bigr).
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{In our example, row 2}
+        $\bigl(\partial\mathcal{L}/\partial s_{2j}\bigr)_j=(+0.12,\;-0.45,\;+0.33)$
+        \begin{itemize}\small
+          \item $s_{22}$ is pushed \textcolor{okgreen}{up} (negative sign).
+          \item $s_{23}$ is pushed down $2.7\times$ harder than $s_{21}$: $T_3$ is the more confusable caption.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{block}{General picture}
+        \small
+        \begin{itemize}
+          \item Pull the positive with weight $1-p_{ii}$.
+          \item Push negative $j$ with weight $p_{ij}$: a \hl{soft hard-negative mining}.
+          \item Once $p_{ii}\to1$ the gradient vanishes.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 12. BATCH SIZE
+\begin{frame}{Why such a large batch? A mutual-information view}
+  InfoNCE with $N$ candidates lower-bounds the mutual information between the two modalities (van den Oord et al., 2018):
+  \[
+    I(\text{image};\text{text})\;\ge\;\log N-\mathcal{L}_{\text{NCE}}.
+  \]
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \item The bound can never exceed $\log N$: more candidates, a \hl{tighter and larger} bound.
+        \item CLIP uses $N=32{,}768$, i.e.\ $\log N\approx10.4$ nats, versus $\log 3\approx1.1$ in our toy example.
+        \item More negatives per step also means harder ones.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{block}{Training at scale (paper, Sec.~2.5)}
+        \footnotesize
+        \begin{itemize}
+          \item 32 epochs, Adam with decoupled weight decay, cosine schedule.
+          \item Only augmentation: a random square crop.
+          \item The $N\times N$ similarity matrix is \hl{sharded across GPUs}.
+          \item Largest ResNet: 18 days on 592 V100. Largest ViT: 12 days on 256 V100.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ 16. ROBUSTNESS
+\begin{frame}{Robustness to distribution shift}
+  \begin{center}
+    \includegraphics[height=5.3cm]{fig13_bananas.png}\\[1pt]
+    {\tiny Source: Radford et al., 2021, Fig.~13 (right panel): bananas, ImageNet to ImageNet-A.}
+  \end{center}
+  \vspace{-2pt}
+  \begin{itemize}\small
+    \item \textbf{Effective robustness}: accuracy under shift \emph{beyond} what ImageNet accuracy alone predicts. Zero-shot CLIP shrinks the ``robustness gap'' by up to \hl{75\%}.
+    \item Fine-tuning CLIP on ImageNet gains $9.2$ points (to $85.4\%$) yet slightly \emph{reduces} average robustness. Open question: objective, data, or scale?
+  \end{itemize}
+\end{frame}
+
+% ================================================================ 18b. IMPACT
+\begin{frame}{Impact: CLIP as a building block for later systems}
+  \begin{center}
+  \begin{tikzpicture}[
+      use/.style={draw=crimson, fill=crimsonwash, rounded corners=3pt, align=left,
+                  inner sep=5pt, text width=5.0cm, font=\scriptsize,
+                  execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}}]
+    \newcommand{\tri}{\textcolor{crimson}{$\triangleright$}\ }
+    \node[red, text width=2.0cm, minimum height=1.3cm] (clip) at (0,0)
+      {{\small\textbf{CLIP}}\\[1pt] shared\\ image--text space};
+    \node[use, anchor=south east] (gen) at (-1.6, 0.12) {%
+      \textcolor{crimson}{\textbf{Text-to-image generation}}\\
+      {\color{mid}CLIP embeddings condition the generator}\\[2pt]
+      \tri Stable Diffusion v1: a frozen CLIP ViT-L/14 text encoder reads the prompt.};
+    \node[use, anchor=south west] (llm) at (1.6, 0.12) {%
+      \textcolor{crimson}{\textbf{Multimodal LLMs}}\\
+      {\color{mid}the image tower becomes the LLM's eyes}\\[2pt]
+      \tri LLaVA: CLIP ViT-L/14 $\to$ projection $\to$ LLM.};
+    \node[use, anchor=north east] (ov) at (-1.6, -0.12) {%
+      \textcolor{crimson}{\textbf{Open-vocabulary perception}}\\
+      {\color{mid}the text tower writes the class head}\\[2pt]
+      \tri ViLD: detects objects named by any words.};
+    \node[use, anchor=north west] (data) at (1.6, -0.12) {%
+      \textcolor{crimson}{\textbf{Data filtering and evaluation}}\\
+      {\color{mid}cosine similarity used as a score}\\[2pt]
+      \tri LAION-5B: keeps web pairs with high CLIP similarity.};
+    \foreach \t in {gen,llm,ov,data}{ \draw[arr, color=crimson] (clip) -- (\t); }
+  \end{tikzpicture}
+  \end{center}
+  \vspace{-2pt}
+  {\footnotesize What gets reused is not the 76.2\%, but the \hl{shared embedding space}: the zero-shot interface (``the text encoder writes the classifier''), extended beyond classification.}\\[3pt]
+  {\tiny Rombach et al., CVPR 2022; Liu et al., NeurIPS 2023; Gu et al., ICLR 2022; Schuhmann et al., NeurIPS 2022.}
+\end{frame}
+
+\end{document}

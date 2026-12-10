@@ -1,0 +1,10 @@
+{
+ "full_copy_max_abs_diff": {
+  "image": 0.0,
+  "text": 0.0
+ },
+ "TinyCLIP-ViT-61M-32-Text-29M:pruned_image_only:cifar10": 10.529999434947968,
+ "TinyCLIP-ViT-61M-32-Text-29M:pruned_text_only:cifar10": 80.54999709129333,
+ "TinyCLIP-ViT-40M-32-Text-19M:pruned_image_only:cifar10": 10.579999536275864,
+ "TinyCLIP-ViT-40M-32-Text-19M:pruned_text_only:cifar10": 88.29999566078186
+}

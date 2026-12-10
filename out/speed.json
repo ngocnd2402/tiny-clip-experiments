@@ -1,0 +1,16 @@
+{
+ "gpu": "NVIDIA GeForce RTX 2080 Ti",
+ "setup": "batch 256, fp16 autocast, 50 timed batches, median of 3",
+ "teacher": {
+  "image": 3026.8207081836213,
+  "text": 3816.4707156906534
+ },
+ "75%": {
+  "image": 3809.8899713139267,
+  "text": 4796.704077446175
+ },
+ "50%": {
+  "image": 5308.826617519701,
+  "text": 7096.585840427219
+ }
+}

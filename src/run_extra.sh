@@ -1,0 +1,63 @@
+#!/bin/bash
+# Two extra ablations, with the same budget as run_all.sh (same data, steps, batch, lr, seed).
+# usage: GPU=3 EPOCHS=2 [NSHARDS=50 PREFIX=preview_ WARMUP=200] bash src/run_extra.sh t|o
+#   t : plain loss with the temperature fixed to 1/50 (as in affinity mimicking), 100% -> 75% -> 50%
+#       (t75 -> t50). Compared with q75 -> q50 it removes the learned-temperature confound of H2.
+#   o : one cut, no intermediate stage: CLIP -> 50% directly with affinity mimicking, 2*EPOCHS
+#       epochs (same number of steps as p75 -> p50). Tests "several small cuts beat one big cut".
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+: "${GPU:?set GPU}" "${EPOCHS:?set EPOCHS}"
+WHICH=${1:?t or o}
+BATCH=${BATCH:-256}
+NSHARDS=${NSHARDS:-576}
+PREFIX=${PREFIX:-}
+WARMUP=${WARMUP:-2000}
+SAMPLES=$((2905954 * NSHARDS / 576))
+SHARDS="cc3m-train-{0000..$(printf %04d $((NSHARDS - 1)))}.tar"
+BIG=TinyCLIP-ViT-61M-32-Text-29M
+SMALL=TinyCLIP-ViT-40M-32-Text-19M
+TEACHER=ViT-B-32@openai
+COMMON=(--batch-size "$BATCH" --grad-checkpointing --workers 8 --lr 1e-4 --warmup "$WARMUP")
+DISTILL=(--distillation-teacher "$TEACHER" --logit-scale 50)
+FIXED_TAU=(--logit-scale 50)
+
+last_ckpt() { ls "$ROOT/runs/$1/checkpoints"/epoch_*.pt | sort -V | tail -1; }
+
+train() {  # name config epochs extra-args...
+  local name=$PREFIX$1 config=$2 epochs=$3
+  shift 3
+  [ -f "runs/$name/DONE" ] && return 0
+  for attempt in $(seq 1 30); do
+    echo "$(date '+%F %T') $name attempt $attempt"
+    if GPU=$GPU SAVE_FREQ=4000 bash src/train.sh "$name" "$config" "$SAMPLES" "$epochs" "$SHARDS" \
+        "${COMMON[@]}" "$@" >> "out/train_$name.log" 2>&1 \
+        && ! grep -q "ending training loss" "out/train_$name.log"; then
+      touch "runs/$name/DONE"
+      return 0
+    fi
+    sleep 600
+  done
+  echo "$name FAILED"
+  exit 1
+}
+
+evaluate() {  # name config
+  CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=$GPU .venv/bin/python -W ignore src/eval_models.py \
+    "$PREFIX$1=ckpt:$2:$(last_ckpt "$PREFIX$1")" --out "out/eval_${PREFIX}extra_$WHICH.json" \
+    > "out/eval_$PREFIX$1.log" 2>&1 || echo "evaluation of $PREFIX$1 failed, see out/eval_$PREFIX$1.log"
+}
+
+inherit_from() { echo --pretrained-image-file "$1" --pretrained-text-file "$1"; }
+
+case $WHICH in
+  t)
+    train t75 $BIG "$EPOCHS" "${FIXED_TAU[@]}" $(inherit_from $TEACHER); evaluate t75 $BIG
+    train t50 $SMALL "$EPOCHS" "${FIXED_TAU[@]}" $(inherit_from "$(last_ckpt "${PREFIX}t75")"); evaluate t50 $SMALL
+    ;;
+  o)
+    train o50 $SMALL "$((2 * EPOCHS))" "${DISTILL[@]}" $(inherit_from $TEACHER); evaluate o50 $SMALL
+    ;;
+esac
+echo "$(date '+%F %T') $WHICH finished"
