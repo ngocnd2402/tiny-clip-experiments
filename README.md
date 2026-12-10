@@ -1,63 +1,106 @@
 # tiny-clip-experiments
 
-Seminar CS2311 (nhóm 20): nén CLIP ViT-B/32 bằng **TinyCLIP** (Wu et al., ICCV 2023) và kiểm chứng lại ở quy mô nhỏ
-(CC3M, 1 GPU RTX 2080 Ti). Repo này gồm code chạy thí nghiệm, kết quả, và slide.
+A small-scale re-run of TinyCLIP compression on CLIP ViT-B/32, with three ablations and a comparison against
+int8 quantization. Course project for CS2311 (Selected Topics in Computer Science), group 20.
 
-> Phương pháp (affinity mimicking, weight inheritance, nén nhiều bước) và code train là của paper / repo
-> [microsoft/Cream](https://github.com/microsoft/Cream) (`TinyCLIP`, commit `4a13c4091e78f9abd2160e7e01c02e48c1cf8fb9`), giữ nguyên, không sửa.
-> Phần của nhóm: chạy lại ở quy mô nhỏ, bộ đánh giá, các ablation, so sánh với quantization int8. Không có phương pháp mới.
+The method (affinity mimicking, weight inheritance, multi-stage compression) and the training code come from
+[TinyCLIP](https://arxiv.org/abs/2309.12314) (Wu et al., ICCV 2023) and the
+[microsoft/Cream](https://github.com/microsoft/Cream) repository, commit `4a13c4091e78f9abd2160e7e01c02e48c1cf8fb9`.
+That code is used unmodified. This repository contains the single-GPU wrappers, the evaluation code, the
+experiment scripts, the results and the slides. There is no new method here.
 
-## Đã làm xong (anh Tùng không cần làm lại)
+## What we ran
 
-Toàn bộ CC3M (576 shard, 2,9 triệu cặp), batch 256, 3 epoch mỗi bước, 1 seed. Zero-shot 1 template; retrieval là R@1 (%).
+Every student is compressed from the OpenAI CLIP ViT-B/32 teacher (151.3M parameters) and trained on the full
+CC3M training set (576 shards, 2.9M image-text pairs), batch size 256, learning rate 1e-4, one seed, one RTX 2080 Ti.
+Each compression stage lasts 3 epochs, except where noted.
 
-| Model | Params | CIFAR-10 | CIFAR-100 | Flickr t2i | COCO t2i |
+| Model | Params | CIFAR-10 | CIFAR-100 | Flickr30k t2i R@1 | COCO t2i R@1 |
 |---|---|---|---|---|---|
-| CLIP ViT-B/32 (teacher) | 151,3M | 88,3 | 63,7 | 58,8 | 30,4 |
-| TinyCLIP 75% (inherit + affinity) | 115,4M | 79,2 | 47,6 | 44,7 | 22,1 |
-| TinyCLIP 50% (inherit + affinity) | 84,2M | 75,2 | 43,7 | 40,2 | 20,2 |
-| Plain loss 75% (inherit + one-hot) | 115,4M | 76,9 | 39,0 | 34,1 | 16,5 |
-| Plain loss 50% | 84,2M | 69,6 | 33,6 | 28,6 | 14,5 |
-| Random init + affinity (6 epoch) | 84,2M | 45,0 | 16,4 | 15,0 | 7,2 |
+| CLIP ViT-B/32 (teacher) | 151.3M | 88.3 | 63.7 | 58.8 | 30.4 |
+| TinyCLIP 75% (inheritance + affinity mimicking) | 115.4M | 79.2 | 47.6 | 44.7 | 22.1 |
+| TinyCLIP 50% | 84.2M | 75.2 | 43.7 | 40.2 | 20.2 |
+| Plain contrastive loss 75% (inheritance + one-hot targets) | 115.4M | 76.9 | 39.0 | 34.1 | 16.5 |
+| Plain contrastive loss 50% | 84.2M | 69.6 | 33.6 | 28.6 | 14.5 |
+| Random initialisation + affinity mimicking (6 epochs) | 84.2M | 45.0 | 16.4 | 15.0 | 7.2 |
 
-Còn đang chạy trên server: plain loss với τ cố định (t50) và cắt một lần không qua 75% (o50). Đã làm thêm:
-int8 weight-only quantization (CLIP 303 → 152 MB, TinyCLIP 168 → 85 MB, độ chính xác lệch không quá 0,2 điểm trên TinyCLIP),
-đo tốc độ (nhánh ảnh nhanh 1,75 lần, nhánh text 1,86 lần). Chi tiết số liệu: `KET_QUA_SO_BO.md` và `out/*.json`.
+Zero-shot classification uses a single prompt template; retrieval is image-to-text or text-to-image recall@1
+in percent. The full table with both retrieval directions is in [`KET_QUA_SO_BO.md`](KET_QUA_SO_BO.md) (Vietnamese)
+and the raw numbers are in `out/*.json`.
 
-## Việc nhờ anh Tùng (hai ý nhanh trong tin nhắn)
+Findings so far:
 
-Cả hai chỉ cần đánh giá, không train. Cần các checkpoint (xem mục dưới) và dữ liệu đánh giá.
+- Affinity mimicking beats the plain loss at the same size (5.6 to 11.6 points on the four columns above at 50%).
+- Random initialisation is far behind inherited weights, even with twice the epochs.
+- The 50% model keeps about 70% of CLIP's retrieval recall and is 20 points lower on CIFAR-100.
+- The "50%" model has 56% of CLIP's parameters, because the 25.3M-parameter token embedding is not pruned.
 
-1. **Cắt từ vựng của token embedding.** Model "50%" thực ra là 56% tham số vì bảng token embedding (25,3M) không bị cắt.
-   Đếm các token id (BPE) xuất hiện trong caption CC3M và trong các prompt/caption đánh giá, giữ các hàng đó, đánh lại id,
-   rồi kiểm tra độ chính xác không đổi và đếm lại tham số (kỳ vọng khoảng 67M, tức khoảng 44% CLIP; đây là ước tính chưa đo).
-2. **Hình học embedding của student so với teacher.** Với CLIP gốc, TinyCLIP 50% (`p50`), plain loss 50% (`q50`), random init (`r50`):
-   modality gap (khoảng cách giữa tâm embedding ảnh và tâm embedding text), alignment và uniformity (Wang & Isola), logit scale.
-   Câu hỏi: affinity mimicking có sao chép cấu trúc embedding của teacher không?
+Compression versus quantization (weight-only int8, symmetric, per output channel, simulated; accuracy is measured,
+speed is not): CLIP goes from 303 MB to 152 MB and TinyCLIP 50% from 168 MB to 85 MB, with at most 0.2 points of
+change on the trained TinyCLIP. In storage alone, int8 CLIP is smaller than fp16 TinyCLIP. TinyCLIP's advantage is
+compute: on an RTX 2080 Ti (fp16, batch 256) the image tower runs 1.75x faster and the text tower 1.86x faster.
+The two techniques can be combined.
 
-Bỏ qua ý "robustness với nhiễu" (đã thống nhất là không thú vị).
-Kết quả: đẩy lên một nhánh riêng (ví dụ `phan/vocab-prune`, `phan/geometry`) cùng một file markdown ngắn ghi số liệu.
+## Differences from the paper
 
-## Cấu trúc
+- CC3M instead of LAION-400M (under 1% of the data) and one GPU instead of eight.
+- Manual weight inheritance only; the automatic (learned-mask) variant is not used.
+- No ImageNet evaluation (access to the dataset is not available to us).
+- Learning rate not tuned, single seed, no confidence intervals.
+- In the 12 to 9 to 6 text-layer schedule the inheritance code takes the first k layers, whereas the slides
+  describe uniformly spaced layers. This is a known mismatch; a first-k versus uniform ablation is not done yet.
+
+## Status
+
+Two runs were still in progress when this was written:
+
+| Run | Purpose | State |
+|---|---|---|
+| `t75` to `t50` | plain loss with the temperature fixed at 1/50 (removes the learned-temperature confound) | `t75` done (`out/eval_extra_t.json`), `t50` running |
+| `o50` | one cut from CLIP to 50%, no 75% stage, 6 epochs | running |
+
+The small-scale (first 50 shards) versions of both are in `out/eval_preview_*.json` and are not comparable with
+the table above.
+
+Planned analyses, evaluation only:
+
+1. Vocabulary pruning of the token embedding: keep only token ids that occur in CC3M captions and evaluation prompts,
+   re-index, check that accuracy is unchanged, and recount parameters.
+2. Embedding geometry of the students against the teacher: modality gap, alignment and uniformity, logit scale.
+
+## Layout
 
 ```
-src/eval_models.py   dựng model (teacher | inherit | random | ckpt | w8: int8) và đánh giá
-src/run_all.sh       p75->p50, q75->q50, r50 (toàn CC3M)         src/run_extra.sh   t (τ cố định), o (cắt một lần)
-src/train.sh, run_train.py   bọc code train gốc để chạy 1 GPU    src/queue_full.sh  xếp hàng chạy dài
-out/*.json           kết quả đánh giá                             KET_QUA_SO_BO.md   tổng hợp bằng tiếng Việt
-slides/main.tex      slide seminar (beamer, build bằng tectonic: bash slides/build.sh)
+src/eval_models.py    build and evaluate models: teacher | inherit | random | ckpt | w8: (int8)
+src/run_all.sh        p75 -> p50, q75 -> q50, r50 on full CC3M
+src/run_extra.sh      t: fixed-temperature plain loss, o: one-cut baseline
+src/train.sh          single-GPU wrapper around the original training code
+src/run_train.py      entry point that patches missing options without touching base_code
+src/queue_full.sh     queues the runs above on two GPUs
+out/                  evaluation results (json)
+KET_QUA_SO_BO.md      summary of results (Vietnamese)
+slides/               seminar slides (beamer); build with bash slides/build.sh (needs tectonic)
 ```
 
-## Chạy lại
+## Reproducing
 
-1. `git clone https://github.com/microsoft/Cream` rồi lấy thư mục `TinyCLIP` ở commit trên đặt vào `base_code/TinyCLIP`.
-2. Tạo `.venv` với `base_code/TinyCLIP/requirements*.txt` (cần QuickGELU, teacher `ViT-B-32@openai`).
-3. Dữ liệu (không có trong repo, quá lớn): CC3M dạng webdataset ở `data/cc3m/cc3m-train-{0000..0575}.tar` (`src/download_cc3m.py`),
-   CIFAR ở `data/cifar10/test.parquet` (cùng định dạng cho CIFAR-100), Flickr30k và COCO val2017 ở thư mục `../bow_pilot/data`
-   (xem `PILOT` trong `src/eval_models.py`).
-4. Train trên 1 GPU: `GPU=0 EPOCHS=3 ONLY=p bash src/run_all.sh` (p75 -> p50); đánh giá:
-   `python src/eval_models.py teacher p50=ckpt:TinyCLIP-ViT-40M-32-Text-19M:<đường dẫn checkpoint> --out out/x.json`.
+1. Clone `microsoft/Cream`, check out the commit above, and copy `TinyCLIP` to `base_code/TinyCLIP`.
+2. Create `.venv` with the requirements in `base_code/TinyCLIP` (QuickGELU is required; the teacher is `ViT-B-32@openai`).
+3. Data, not included because of size:
+   - CC3M as webdataset shards in `data/cc3m/cc3m-train-{0000..0575}.tar` (see `src/download_cc3m.py`).
+   - CIFAR-10 and CIFAR-100 test sets as parquet under `data/`.
+   - Flickr30k test and COCO val2017 under `../bow_pilot/data` (see `PILOT` in `src/eval_models.py`).
+4. Train: `GPU=0 EPOCHS=3 ONLY=p bash src/run_all.sh` runs the 75% and then the 50% stage of the proposed model.
+   Use `ONLY=q` and `ONLY=r` for the plain-loss and random-init baselines.
+5. Evaluate:
+   ```
+   python src/eval_models.py teacher \
+       p50=ckpt:TinyCLIP-ViT-40M-32-Text-19M:<checkpoint.pt> --out out/result.json
+   ```
 
-## Checkpoint
+Checkpoints are about 1 GB each (they include optimizer state) and are not stored here.
 
-Mỗi checkpoint khoảng 1 GB (có cả optimizer), không đưa lên git. Cần cho anh Tùng: `p50`, `q50`, `r50` (epoch cuối), Ngọc gửi qua Drive.
+## References
+
+- A. Radford et al. Learning Transferable Visual Models From Natural Language Supervision. ICML 2021.
+- K. Wu et al. TinyCLIP: CLIP Distillation via Affinity Mimicking and Weight Inheritance. ICCV 2023.
