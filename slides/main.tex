@@ -33,6 +33,19 @@
 \setbeamerfont{frametitle}{size=\large}
 \setbeamerfont{footline}{size=\tiny}
 \setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox{%
+  \begin{beamercolorbox}[wd=.333333\paperwidth,ht=2.25ex,dp=1ex,center]{author in head/foot}%
+    \usebeamerfont{author in head/foot}\insertshortauthor~~(\insertshortinstitute)
+  \end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.333333\paperwidth,ht=2.25ex,dp=1ex,center]{title in head/foot}%
+    \usebeamerfont{title in head/foot}\insertsectionhead
+  \end{beamercolorbox}%
+  \begin{beamercolorbox}[wd=.333333\paperwidth,ht=2.25ex,dp=1ex,right]{date in head/foot}%
+    \usebeamerfont{date in head/foot}\insertshortdate{}\hspace*{2em}
+    \insertframenumber{} / \inserttotalframenumber\hspace*{2ex}
+  \end{beamercolorbox}}%
+  \vskip0pt}
 \setbeamertemplate{itemize items}[triangle]
 \setbeamertemplate{bibliography item}[text]
 \setbeamercolor{bibliography entry author}{fg=black}
@@ -61,6 +74,7 @@
 \date{December 12, 2026}
 
 \begin{document}
+\section{CLIP}
 
 \begin{frame}
   \titlepage
@@ -435,7 +449,8 @@
 \end{frame}
 
 % ================================================================ 20. PROPOSAL: MOTIVATION
-\begin{frame}{Our proposal: a smaller CLIP that keeps zero-shot transfer}
+\section{Proposal}
+\begin{frame}{A smaller CLIP that keeps zero-shot transfer}
   \begin{columns}[T]
     \begin{column}{0.52\textwidth}
       \textbf{Why size matters}
@@ -489,7 +504,7 @@
 \end{frame}
 
 % ================================================================ 21. PROPOSAL: OVERVIEW
-\begin{frame}{Proposal: compressing CLIP with TinyCLIP's technique}
+\begin{frame}{Compressing CLIP with TinyCLIP's technique}
   \begin{center}
   \begin{tikzpicture}
     \node[red, text width=3.3cm, minimum height=1.1cm] (tea) at (0,1.5) {\textbf{Teacher: CLIP ViT-B/32}\\ this paper's model, frozen};
@@ -514,7 +529,7 @@
 \end{frame}
 
 % ================================================================ 22. PROPOSAL: AFFINITY MIMICKING
-\begin{frame}{Proposal: affinity mimicking is the CLIP loss with soft targets}
+\begin{frame}{Affinity mimicking: the CLIP loss with soft targets}
   In the notation of our loss slides, the \emph{affinities} are the row and column softmaxes of $S$:
   $A_{I2T}(i,j)=p(j\mid i)$ and $A_{T2I}(i,j)=q(i\mid j)$.
   \[
@@ -562,7 +577,7 @@
 \end{frame}
 
 % ================================================================ 23. PROPOSAL: WEIGHT INHERITANCE
-\begin{frame}{Proposal: weight inheritance and multi-stage distillation}
+\begin{frame}{Weight inheritance and multi-stage compression}
   \begin{columns}[T]
     \begin{column}{0.54\textwidth}
       \textbf{Manual inheritance.} TinyCLIP's redundancy analysis: the text encoder is redundant in \hl{depth}, the image encoder in \hl{width}. So the student keeps $k$ uniformly spaced text layers and the first $k$ image channels.\\[6pt]
@@ -586,7 +601,7 @@
 \end{frame}
 
 % ================================================================ NEW: QUANTIZATION
-\begin{frame}{Compression vs. quantization: what is different?}
+\begin{frame}{Compression versus quantization}
   \begin{center}
   \small
   \begin{tabular}{@{}p{3.0cm}p{4.6cm}p{4.6cm}@{}}
@@ -611,7 +626,8 @@
 \end{frame}
 
 % ================================================================ 24. PROPOSAL: PLAN
-\begin{frame}{Our study: four models and three hypotheses}
+\section{Our study}
+\begin{frame}{Four models and three hypotheses}
   \begin{center}
   \scriptsize
   \begin{tabular}{@{}llll@{}}
@@ -720,6 +736,7 @@
 \end{frame}
 
 % ================================================================ 19. TAKEAWAYS
+\section{Summary}
 \begin{frame}{Take-aways}
   \begin{enumerate}
     \setlength{\itemsep}{6pt}
@@ -737,8 +754,8 @@
 \end{frame}
 
 % ================================================================ REFERENCES
-\begin{frame}[allowframebreaks]{References}
-  \footnotesize
+\begin{frame}{References}
+  \scriptsize\setlength{\itemsep}{0pt}
   \begin{thebibliography}{9}
     \bibitem{clip} A.~Radford, J.~W.~Kim, C.~Hallacy et al. \emph{Learning Transferable Visual Models From Natural Language Supervision.} ICML 2021. arXiv:2103.00020.
     \bibitem{nce} A.~van den Oord, Y.~Li, O.~Vinyals. \emph{Representation Learning with Contrastive Predictive Coding.} arXiv:1807.03748, 2018.
@@ -756,6 +773,7 @@
 
 % ================================================================ BACKUP
 \appendix
+\section{Backup}
 
 \begin{frame}{The paper's overview, in one figure}
   \begin{center}
