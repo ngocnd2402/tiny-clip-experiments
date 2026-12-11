@@ -1,15 +1,19 @@
 #!/bin/bash
 # Two extra ablations, with the same budget as run_all.sh (same data, steps, batch, lr, seed).
-# usage: GPU=3 EPOCHS=2 [NSHARDS=50 PREFIX=preview_ WARMUP=200] bash src/run_extra.sh t|o
+# usage: GPU=3 EPOCHS=2 [NSHARDS=50 PREFIX=preview_ WARMUP=200] bash src/run_extra.sh t|o|s
 #   t : plain loss with the temperature fixed to 1/50 (as in affinity mimicking), 100% -> 75% -> 50%
 #       (t75 -> t50). Compared with q75 -> q50 it removes the learned-temperature confound of H2.
 #   o : one cut, no intermediate stage: CLIP -> 50% directly with affinity mimicking, 2*EPOCHS
 #       epochs (same number of steps as p75 -> p50). Tests "several small cuts beat one big cut".
+#   s : as p75 -> p50, but before each stage the image tower of the source is reordered by
+#       importance (src/importance_inherit.py), so inheritance keeps the top k units, not the
+#       first k, and the mean output of the dropped heads and neurons is folded into the biases.
+#       SCORE=flap|act|taylor (default flap); COMPENSATE=0 turns bias compensation off.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 : "${GPU:?set GPU}" "${EPOCHS:?set EPOCHS}"
-WHICH=${1:?t or o}
+WHICH=${1:?t, o or s}
 BATCH=${BATCH:-256}
 NSHARDS=${NSHARDS:-576}
 PREFIX=${PREFIX:-}
@@ -51,6 +55,15 @@ evaluate() {  # name config
 
 inherit_from() { echo --pretrained-image-file "$1" --pretrained-text-file "$1"; }
 
+sorted_source() {  # source-spec student-config output: reorder the image tower of a source by importance
+  [ -f "$3" ] && return 0
+  local comp=(--compensate "$2")
+  [ "${COMPENSATE:-1}" = 0 ] && comp=()
+  CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=$GPU .venv/bin/python -W ignore src/importance_inherit.py \
+    "$1" --out "$3" --score "${SCORE:-flap}" "${comp[@]}" >> "out/sort_$PREFIX$WHICH.log" 2>&1 \
+    || { echo "importance ordering of $1 failed, see out/sort_$PREFIX$WHICH.log"; exit 1; }
+}
+
 case $WHICH in
   t)
     train t75 $BIG "$EPOCHS" "${FIXED_TAU[@]}" $(inherit_from $TEACHER); evaluate t75 $BIG
@@ -58,6 +71,12 @@ case $WHICH in
     ;;
   o)
     train o50 $SMALL "$((2 * EPOCHS))" "${DISTILL[@]}" $(inherit_from $TEACHER); evaluate o50 $SMALL
+    ;;
+  s)
+    sorted_source teacher $BIG "runs/${PREFIX}s_source100.pt"
+    train s75 $BIG "$EPOCHS" "${DISTILL[@]}" $(inherit_from "runs/${PREFIX}s_source100.pt"); evaluate s75 $BIG
+    sorted_source "ckpt:$BIG:$(last_ckpt "${PREFIX}s75")" $SMALL "runs/${PREFIX}s_source75.pt"
+    train s50 $SMALL "$EPOCHS" "${DISTILL[@]}" $(inherit_from "runs/${PREFIX}s_source75.pt"); evaluate s50 $SMALL
     ;;
 esac
 echo "$(date '+%F %T') $WHICH finished"

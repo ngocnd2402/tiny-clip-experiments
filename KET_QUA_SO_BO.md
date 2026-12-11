@@ -117,3 +117,34 @@ Kết quả đầy đủ: `out/eval_quant.json`.
 ### r50 bản đầy đủ (10/12, 20:00): random init + affinity, 6 epoch
 - 45,0 / 16,4 / 20,6 (Flickr i2t) / 15,0 (Flickr t2i) / 10,7 (COCO i2t) / 7,2 (COCO t2i), so với p50 75,2 / 43,7 / 55,1 / 40,2 / 30,8 / 20,2. Dù gấp đôi số epoch, kém xa: H3 đúng. `out/eval_trained_qr.json`.
 - t75 (plain loss τ cố định, 75%): 75,3 / 41,1 / 45,3 / 34,1 / 24,5 / 16,1 (`out/eval_extra_t.json`). t50 và o50 đang chạy.
+
+## Chẩn đoán kế thừa trọng số nhánh ảnh (11/12/2026, A100, chưa train)
+
+Câu hỏi: vì sao student cắt từ CLIP về mức đoán mò ngay khi chưa train, và sửa được không.
+Đo zero-shot CIFAR-10 (1 template, nhánh chữ giữ nguyên của teacher) và cosine giữa embedding ảnh
+của student với của teacher trên 949 ảnh CC3M không dùng để hiệu chỉnh. Teacher: 88,3 / cosine 1,0.
+Hiệu chỉnh trên 4.096 ảnh đầu của shard `cc3m-train-0575`. Script: `src/diagnose_cuts.py`, kết quả: `out/diagnose_cuts.json`.
+
+**Cắt riêng từng chiều (giữ k đầu như code gốc):** residual 768 → 640 còn 29,0; head 12 → 8 còn 33,7;
+MLP 3072 → 2560 còn 47,8, → 2048 còn 10,2. Mỗi chiều đã hỏng nhiều, cộng lại thì sụp.
+
+**Xếp hạng theo độ quan trọng** (hoán vị trọng số để phần quan trọng đứng đầu, không đổi hàm của teacher)
+giúp residual (640: 29,0 → 58,5) và head (8: 33,7 → 63,7), nhưng với MLP xếp theo độ lớn còn tệ hơn (14,2).
+
+**Bù bias** (cộng đầu ra trung bình của head/neuron bị bỏ vào bias của lớp nhận) là chỗ quyết định cho MLP:
+
+| Cắt | k đầu | k đầu + bù | act + bù | flap + bù | taylor + bù |
+|---|---|---|---|---|---|
+| MLP → 2560 | 47,8 | 62,2 | 77,8 | 76,5 | 73,4 |
+| MLP → 2048 | 10,2 | 28,4 | 53,0 | 51,3 | 47,6 |
+| Cả ba, 75% | 10,5 | 11,5 | **36,5** (cos 0,59) | 32,7 (cos **0,61**) | 30,9 (cos 0,56) |
+| Cả ba, 50% | 10,6 | 11,5 | 10,3 | 10,8 | 12,2 |
+
+- Không bù thì xếp theo dao động (flap) làm MLP sụp (10,7): nguyên nhân là lệch trung bình của residual stream, không phải chọn sai neuron.
+- Bù bias cho head gần như không giúp, có khi hại (taylor, 8 head: 63,7 → 49,9). Phần lợi đến từ MLP.
+- Bản 75% chưa train lần đầu thoát mức đoán mò. Kiểm tra đầu-cuối qua `weight_inherit` của code gốc
+  (`eval_models.py inherit:<config>:ViT-B-32:<checkpoint>`): chỉ cắt ảnh 32,8; cắt cả hai nhánh 21,1 (cách cũ 9,8).
+- Bản 50% cắt một lần vẫn sụp: cắt residual 768 → 512 không bù được (đổi thống kê LayerNorm). Vì vậy cách này
+  hợp với lịch nhiều bước: 100% → 75% cắt từ điểm khởi đầu tốt hơn, rồi bước 75% → 50% tính lại trên s75 đã train.
+- Chưa biết lợi thế khởi đầu còn lại sau khi train hay không. Chuỗi `s` trong `src/run_extra.sh` (flap + bù bias,
+  cùng ngân sách với p75 → p50) trả lời câu này; chưa chạy.

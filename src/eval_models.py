@@ -3,6 +3,9 @@
 Model specs:
   teacher                       OpenAI CLIP ViT-B/32
   inherit:<config>              pruned copy of the teacher (manual weight inheritance), not trained
+  inherit:<config>:<src config>:<checkpoint>
+                                same, cut from a checkpoint instead of the teacher
+                                (e.g. one written by importance_inherit.py)
   random:<config>               random initialisation, not trained
   ckpt:<config>:<checkpoint>    a trained checkpoint written by the TinyCLIP training code
 
@@ -87,8 +90,11 @@ def build(spec):
         # QuickGELU, because the weights and the teacher come from OpenAI CLIP
         model, _, preprocess = create_model_and_transforms(config, force_quick_gelu=True)
         if kind == "inherit":
-            teacher, _, _ = create_model_and_transforms("ViT-B-32", "openai")
-            inherit(model, teacher)
+            if path:
+                source, _ = build("ckpt:" + path)
+            else:
+                source, _, _ = create_model_and_transforms("ViT-B-32", "openai")
+            inherit(model, source)
         elif kind == "ckpt":
             state = torch.load(path, map_location="cpu", weights_only=False)
             state = state.get("state_dict", state)

@@ -1,0 +1,299 @@
+{
+ "setup": {
+  "calibration_images": 4096,
+  "held_out_images": 949,
+  "metric": "zero-shot CIFAR-10 (1 template, teacher text tower); cos = mean cosine to the teacher's image embedding"
+ },
+ "teacher": {
+  "cifar10": 88.3,
+  "cos": 1.0
+ },
+ "residual | {\"res\": 760} | order=first_k | bias_comp=False": {
+  "cifar10": 88.1,
+  "cos": 0.986
+ },
+ "residual | {\"res\": 752} | order=first_k | bias_comp=False": {
+  "cifar10": 88.1,
+  "cos": 0.97
+ },
+ "residual | {\"res\": 736} | order=first_k | bias_comp=False": {
+  "cifar10": 84.9,
+  "cos": 0.94
+ },
+ "residual | {\"res\": 704} | order=first_k | bias_comp=False": {
+  "cifar10": 72.4,
+  "cos": 0.845
+ },
+ "residual | {\"res\": 640} | order=first_k | bias_comp=False": {
+  "cifar10": 29.0,
+  "cos": 0.593
+ },
+ "residual | {\"res\": 512} | order=first_k | bias_comp=False": {
+  "cifar10": 14.7,
+  "cos": 0.291
+ },
+ "heads | {\"heads\": 10} | order=first_k | bias_comp=False": {
+  "cifar10": 77.5,
+  "cos": 0.893
+ },
+ "heads | {\"heads\": 10} | order=first_k | bias_comp=True": {
+  "cifar10": 77.0,
+  "cos": 0.894
+ },
+ "heads | {\"heads\": 8} | order=first_k | bias_comp=False": {
+  "cifar10": 33.7,
+  "cos": 0.709
+ },
+ "heads | {\"heads\": 8} | order=first_k | bias_comp=True": {
+  "cifar10": 33.0,
+  "cos": 0.735
+ },
+ "mlp | {\"mlp\": 2560} | order=first_k | bias_comp=False": {
+  "cifar10": 47.8,
+  "cos": 0.73
+ },
+ "mlp | {\"mlp\": 2560} | order=first_k | bias_comp=True": {
+  "cifar10": 62.2,
+  "cos": 0.81
+ },
+ "mlp | {\"mlp\": 2048} | order=first_k | bias_comp=False": {
+  "cifar10": 10.2,
+  "cos": 0.5
+ },
+ "mlp | {\"mlp\": 2048} | order=first_k | bias_comp=True": {
+  "cifar10": 28.4,
+  "cos": 0.614
+ },
+ "all 75% | {\"res\": 640, \"heads\": 10, \"mlp\": 2560} | order=first_k | bias_comp=False": {
+  "cifar10": 10.5,
+  "cos": 0.482
+ },
+ "all 75% | {\"res\": 640, \"heads\": 10, \"mlp\": 2560} | order=first_k | bias_comp=True": {
+  "cifar10": 11.5,
+  "cos": 0.478
+ },
+ "all 50% | {\"res\": 512, \"heads\": 8, \"mlp\": 2048} | order=first_k | bias_comp=False": {
+  "cifar10": 10.6,
+  "cos": 0.308
+ },
+ "all 50% | {\"res\": 512, \"heads\": 8, \"mlp\": 2048} | order=first_k | bias_comp=True": {
+  "cifar10": 11.5,
+  "cos": 0.371
+ },
+ "residual | {\"res\": 760} | order=act | bias_comp=False": {
+  "cifar10": 87.9,
+  "cos": 0.99
+ },
+ "residual | {\"res\": 752} | order=act | bias_comp=False": {
+  "cifar10": 86.6,
+  "cos": 0.977
+ },
+ "residual | {\"res\": 736} | order=act | bias_comp=False": {
+  "cifar10": 85.4,
+  "cos": 0.945
+ },
+ "residual | {\"res\": 704} | order=act | bias_comp=False": {
+  "cifar10": 78.3,
+  "cos": 0.876
+ },
+ "residual | {\"res\": 640} | order=act | bias_comp=False": {
+  "cifar10": 58.5,
+  "cos": 0.713
+ },
+ "residual | {\"res\": 512} | order=act | bias_comp=False": {
+  "cifar10": 13.1,
+  "cos": 0.483
+ },
+ "heads | {\"heads\": 10} | order=act | bias_comp=False": {
+  "cifar10": 81.5,
+  "cos": 0.932
+ },
+ "heads | {\"heads\": 10} | order=act | bias_comp=True": {
+  "cifar10": 81.2,
+  "cos": 0.932
+ },
+ "heads | {\"heads\": 8} | order=act | bias_comp=False": {
+  "cifar10": 57.3,
+  "cos": 0.838
+ },
+ "heads | {\"heads\": 8} | order=act | bias_comp=True": {
+  "cifar10": 52.6,
+  "cos": 0.837
+ },
+ "mlp | {\"mlp\": 2560} | order=act | bias_comp=False": {
+  "cifar10": 14.2,
+  "cos": 0.641
+ },
+ "mlp | {\"mlp\": 2560} | order=act | bias_comp=True": {
+  "cifar10": 77.8,
+  "cos": 0.885
+ },
+ "mlp | {\"mlp\": 2048} | order=act | bias_comp=False": {
+  "cifar10": 10.0,
+  "cos": 0.477
+ },
+ "mlp | {\"mlp\": 2048} | order=act | bias_comp=True": {
+  "cifar10": 53.0,
+  "cos": 0.76
+ },
+ "all 75% | {\"res\": 640, \"heads\": 10, \"mlp\": 2560} | order=act | bias_comp=False": {
+  "cifar10": 10.3,
+  "cos": 0.431
+ },
+ "all 75% | {\"res\": 640, \"heads\": 10, \"mlp\": 2560} | order=act | bias_comp=True": {
+  "cifar10": 36.5,
+  "cos": 0.585
+ },
+ "all 50% | {\"res\": 512, \"heads\": 8, \"mlp\": 2048} | order=act | bias_comp=False": {
+  "cifar10": 10.0,
+  "cos": 0.285
+ },
+ "all 50% | {\"res\": 512, \"heads\": 8, \"mlp\": 2048} | order=act | bias_comp=True": {
+  "cifar10": 10.3,
+  "cos": 0.357
+ },
+ "residual | {\"res\": 760} | order=taylor | bias_comp=False": {
+  "cifar10": 87.4,
+  "cos": 0.99
+ },
+ "residual | {\"res\": 752} | order=taylor | bias_comp=False": {
+  "cifar10": 86.8,
+  "cos": 0.978
+ },
+ "residual | {\"res\": 736} | order=taylor | bias_comp=False": {
+  "cifar10": 82.4,
+  "cos": 0.948
+ },
+ "residual | {\"res\": 704} | order=taylor | bias_comp=False": {
+  "cifar10": 75.1,
+  "cos": 0.881
+ },
+ "residual | {\"res\": 640} | order=taylor | bias_comp=False": {
+  "cifar10": 52.9,
+  "cos": 0.7
+ },
+ "residual | {\"res\": 512} | order=taylor | bias_comp=False": {
+  "cifar10": 20.5,
+  "cos": 0.469
+ },
+ "heads | {\"heads\": 10} | order=taylor | bias_comp=False": {
+  "cifar10": 80.8,
+  "cos": 0.938
+ },
+ "heads | {\"heads\": 10} | order=taylor | bias_comp=True": {
+  "cifar10": 78.3,
+  "cos": 0.928
+ },
+ "heads | {\"heads\": 8} | order=taylor | bias_comp=False": {
+  "cifar10": 63.7,
+  "cos": 0.837
+ },
+ "heads | {\"heads\": 8} | order=taylor | bias_comp=True": {
+  "cifar10": 49.9,
+  "cos": 0.823
+ },
+ "mlp | {\"mlp\": 2560} | order=taylor | bias_comp=False": {
+  "cifar10": 42.0,
+  "cos": 0.794
+ },
+ "mlp | {\"mlp\": 2560} | order=taylor | bias_comp=True": {
+  "cifar10": 73.4,
+  "cos": 0.912
+ },
+ "mlp | {\"mlp\": 2048} | order=taylor | bias_comp=False": {
+  "cifar10": 17.7,
+  "cos": 0.517
+ },
+ "mlp | {\"mlp\": 2048} | order=taylor | bias_comp=True": {
+  "cifar10": 47.6,
+  "cos": 0.764
+ },
+ "all 75% | {\"res\": 640, \"heads\": 10, \"mlp\": 2560} | order=taylor | bias_comp=False": {
+  "cifar10": 12.5,
+  "cos": 0.494
+ },
+ "all 75% | {\"res\": 640, \"heads\": 10, \"mlp\": 2560} | order=taylor | bias_comp=True": {
+  "cifar10": 30.9,
+  "cos": 0.556
+ },
+ "all 50% | {\"res\": 512, \"heads\": 8, \"mlp\": 2048} | order=taylor | bias_comp=False": {
+  "cifar10": 15.8,
+  "cos": 0.275
+ },
+ "all 50% | {\"res\": 512, \"heads\": 8, \"mlp\": 2048} | order=taylor | bias_comp=True": {
+  "cifar10": 12.2,
+  "cos": 0.347
+ },
+ "residual | {\"res\": 760} | order=flap | bias_comp=False": {
+  "cifar10": 87.9,
+  "cos": 0.99
+ },
+ "residual | {\"res\": 752} | order=flap | bias_comp=False": {
+  "cifar10": 86.6,
+  "cos": 0.977
+ },
+ "residual | {\"res\": 736} | order=flap | bias_comp=False": {
+  "cifar10": 85.4,
+  "cos": 0.945
+ },
+ "residual | {\"res\": 704} | order=flap | bias_comp=False": {
+  "cifar10": 78.3,
+  "cos": 0.876
+ },
+ "residual | {\"res\": 640} | order=flap | bias_comp=False": {
+  "cifar10": 58.5,
+  "cos": 0.713
+ },
+ "residual | {\"res\": 512} | order=flap | bias_comp=False": {
+  "cifar10": 13.1,
+  "cos": 0.483
+ },
+ "heads | {\"heads\": 10} | order=flap | bias_comp=False": {
+  "cifar10": 82.2,
+  "cos": 0.926
+ },
+ "heads | {\"heads\": 10} | order=flap | bias_comp=True": {
+  "cifar10": 82.5,
+  "cos": 0.926
+ },
+ "heads | {\"heads\": 8} | order=flap | bias_comp=False": {
+  "cifar10": 33.4,
+  "cos": 0.828
+ },
+ "heads | {\"heads\": 8} | order=flap | bias_comp=True": {
+  "cifar10": 39.1,
+  "cos": 0.834
+ },
+ "mlp | {\"mlp\": 2560} | order=flap | bias_comp=False": {
+  "cifar10": 10.7,
+  "cos": 0.557
+ },
+ "mlp | {\"mlp\": 2560} | order=flap | bias_comp=True": {
+  "cifar10": 76.5,
+  "cos": 0.889
+ },
+ "mlp | {\"mlp\": 2048} | order=flap | bias_comp=False": {
+  "cifar10": 10.0,
+  "cos": 0.46
+ },
+ "mlp | {\"mlp\": 2048} | order=flap | bias_comp=True": {
+  "cifar10": 51.3,
+  "cos": 0.759
+ },
+ "all 75% | {\"res\": 640, \"heads\": 10, \"mlp\": 2560} | order=flap | bias_comp=False": {
+  "cifar10": 10.0,
+  "cos": 0.431
+ },
+ "all 75% | {\"res\": 640, \"heads\": 10, \"mlp\": 2560} | order=flap | bias_comp=True": {
+  "cifar10": 32.7,
+  "cos": 0.606
+ },
+ "all 50% | {\"res\": 512, \"heads\": 8, \"mlp\": 2048} | order=flap | bias_comp=False": {
+  "cifar10": 10.0,
+  "cos": 0.293
+ },
+ "all 50% | {\"res\": 512, \"heads\": 8, \"mlp\": 2048} | order=flap | bias_comp=True": {
+  "cifar10": 10.8,
+  "cos": 0.358
+ }
+}

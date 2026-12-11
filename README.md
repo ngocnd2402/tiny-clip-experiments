@@ -73,7 +73,9 @@ Planned analyses, evaluation only:
 ```
 src/eval_models.py    build and evaluate models: teacher | inherit | random | ckpt | w8: (int8)
 src/run_all.sh        p75 -> p50, q75 -> q50, r50 on full CC3M
-src/run_extra.sh      t: fixed-temperature plain loss, o: one-cut baseline
+src/run_extra.sh      t: fixed-temperature plain loss, o: one-cut baseline, s: importance-ordered inheritance
+src/importance_inherit.py  reorder the image tower by importance (and fold dropped units into biases) before inheritance
+src/diagnose_cuts.py  which cut of the image tower breaks the untrained student (out/diagnose_cuts.json)
 src/train.sh          single-GPU wrapper around the original training code
 src/run_train.py      entry point that patches missing options without touching base_code
 src/queue_full.sh     queues the runs above on two GPUs
