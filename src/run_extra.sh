@@ -7,8 +7,9 @@
 #       epochs (same number of steps as p75 -> p50). Tests "several small cuts beat one big cut".
 #   s : as p75 -> p50, but before each stage the image tower of the source is reordered by
 #       importance (src/importance_inherit.py), so inheritance keeps the top k units, not the
-#       first k, and the mean output of the dropped heads and neurons is folded into the biases.
-#       SCORE=flap|act|taylor (default flap); COMPENSATE=0 turns bias compensation off.
+#       first k. SCORE=flap|act|taylor (default flap). COMPENSATE=1 also folds the mean output of
+#       the dropped heads and neurons into the biases: that helps the untrained cut but not the
+#       trained student (KET_QUA_SO_BO.md, 3 seeds), so it is off by default.
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -58,7 +59,7 @@ inherit_from() { echo --pretrained-image-file "$1" --pretrained-text-file "$1"; 
 sorted_source() {  # source-spec student-config output: reorder the image tower of a source by importance
   [ -f "$3" ] && return 0
   local comp=(--compensate "$2")
-  [ "${COMPENSATE:-1}" = 0 ] && comp=()
+  [ "${COMPENSATE:-0}" = 1 ] || comp=()
   CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=$GPU .venv/bin/python -W ignore src/importance_inherit.py \
     "$1" --out "$3" --score "${SCORE:-flap}" "${comp[@]}" >> "out/sort_$PREFIX$WHICH.log" 2>&1 \
     || { echo "importance ordering of $1 failed, see out/sort_$PREFIX$WHICH.log"; exit 1; }

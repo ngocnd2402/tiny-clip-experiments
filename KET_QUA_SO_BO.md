@@ -172,7 +172,8 @@ Cùng ngân sách với bản thử cũ: 50 shard đầu, 2 epoch mỗi bước,
   (không bù − có bù: +2,3 / +0,1 / −0,9 / −0,3 / 0,0 / −0,1). Ở 75% bản không bù còn hơn trên CIFAR (+3,2 CIFAR-10,
   +2,0 CIFAR-100; seed tệ nhất không bù 74,7 hơn seed tốt nhất có bù 72,8), retrieval ngang nhau. Bù bias chỉ giúp
   model khi chưa train (loss bước đầu 4,98 so với 5,48); toàn bộ phần lợi của chuỗi s đến từ việc chọn kênh nào
-  để giữ. Bản không bù cũng hơn p ở cả 6 phép đo và hai mức.
+  để giữ. Bản không bù cũng hơn p ở cả 6 phép đo và hai mức. Vì vậy `run_extra.sh s` nay mặc định không bù
+  (`COMPENSATE=1` để bật lại); các dòng s75/s50 "có bù" trong bảng chạy với `COMPENSATE=1`.
 - p chạy lại trên A100 (seed 0) gần với bản thử cũ trên 2080 Ti: p50 53,4 / 22,1 / 30,4 / 22,9 / 15,9 / 10,3 so với
   54,9 / 22,9 / 31,7 / 22,4 / 16,4 / 10,3. Bảng trên chỉ dùng số A100.
 - Ở bước 2, các kênh residual đầu của s75 gần như đã là các kênh quan trọng nhất (năng lượng giữ lại 0,881 với k đầu,

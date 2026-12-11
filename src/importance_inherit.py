@@ -17,7 +17,8 @@ Scores (--score):
   taylor  first-order Taylor estimate |sum a * dL/da| with L the CLIP contrastive loss on CC3M
           image-caption pairs (Molchanov et al., 2019).
   flap    heads and neurons ranked by the variance of their contribution, residual channels as
-          in act (fluctuation, An et al., 2024). Meant to be used with --compensate.
+          in act (fluctuation, An et al., 2024). Without --compensate the untrained cut collapses
+          (src/diagnose_cuts.py), but after training it does as well (KET_QUA_SO_BO.md).
 
 --compensate <student config> adds the mean output of every head and neuron that inheritance
 into that config will drop to the bias it writes to (bias compensation). The checkpoint is then
