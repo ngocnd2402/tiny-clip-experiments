@@ -90,10 +90,14 @@ slides/               seminar slides (beamer); build with bash slides/build.sh (
 2. Create `.venv` with the requirements in `base_code/TinyCLIP` (QuickGELU is required; the teacher is `ViT-B-32@openai`).
 3. Data, not included because of size:
    - CC3M as webdataset shards in `data/cc3m/cc3m-train-{0000..0575}.tar` (see `src/download_cc3m.py`).
-   - CIFAR-10 and CIFAR-100 test sets as parquet under `data/`.
-   - Flickr30k test and COCO val2017 under `../bow_pilot/data` (see `PILOT` in `src/eval_models.py`).
+   - CIFAR-10 test set as parquet in `data/cifar10/test.parquet` (columns `img`, `label`, as in `uoft-cs/cifar10`).
+   - CIFAR-100 test (`cifar/test.parquet`, `uoft-cs/cifar100`), Flickr30k 1k test (`flickr/test.csv` and
+     `flickr/images.zip`, `nlphuji/flickr_1k_test_image_text_retrieval`) and COCO val2017 (`coco/ann.zip` =
+     `annotations_trainval2017.zip`, `coco/val2017.zip`) under `../bow_pilot/data`, or under the folder given by
+     `EVAL_DATA`.
 4. Train: `GPU=0 EPOCHS=3 ONLY=p bash src/run_all.sh` runs the 75% and then the 50% stage of the proposed model.
    Use `ONLY=q` and `ONLY=r` for the plain-loss and random-init baselines.
+   `SEED=1` changes the training seed (default 0). Several jobs on one GPU each need their own `MASTER_PORT`.
 5. Evaluate:
    ```
    python src/eval_models.py teacher \

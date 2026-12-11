@@ -72,11 +72,11 @@ case $WHICH in
   o)
     train o50 $SMALL "$((2 * EPOCHS))" "${DISTILL[@]}" $(inherit_from $TEACHER); evaluate o50 $SMALL
     ;;
-  s)
-    sorted_source teacher $BIG "runs/${PREFIX}s_source100.pt"
-    train s75 $BIG "$EPOCHS" "${DISTILL[@]}" $(inherit_from "runs/${PREFIX}s_source100.pt"); evaluate s75 $BIG
-    sorted_source "ckpt:$BIG:$(last_ckpt "${PREFIX}s75")" $SMALL "runs/${PREFIX}s_source75.pt"
-    train s50 $SMALL "$EPOCHS" "${DISTILL[@]}" $(inherit_from "runs/${PREFIX}s_source75.pt"); evaluate s50 $SMALL
+  s)  # absolute paths: train.sh runs from base_code/TinyCLIP/src
+    sorted_source teacher $BIG "$ROOT/runs/${PREFIX}s_source100.pt"
+    train s75 $BIG "$EPOCHS" "${DISTILL[@]}" $(inherit_from "$ROOT/runs/${PREFIX}s_source100.pt"); evaluate s75 $BIG
+    sorted_source "ckpt:$BIG:$(last_ckpt "${PREFIX}s75")" $SMALL "$ROOT/runs/${PREFIX}s_source75.pt"
+    train s50 $SMALL "$EPOCHS" "${DISTILL[@]}" $(inherit_from "$ROOT/runs/${PREFIX}s_source75.pt"); evaluate s50 $SMALL
     ;;
 esac
 echo "$(date '+%F %T') $WHICH finished"

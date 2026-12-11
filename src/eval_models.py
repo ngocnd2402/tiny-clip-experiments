@@ -16,6 +16,7 @@ import argparse
 import csv
 import io
 import json
+import os
 import sys
 import time
 import zipfile
@@ -35,7 +36,8 @@ from open_clip.model import convert_to_new_checkpoint
 from open_clip.tokenizer import tokenize
 from open_clip.weight_inherit import weight_inherit
 
-PILOT = ROOT.parent / "bow_pilot/data"
+# CIFAR-100, Flickr30k and COCO; EVAL_DATA overrides the default location
+PILOT = Path(os.environ.get("EVAL_DATA", ROOT.parent / "bow_pilot/data"))
 DEV = "cuda"
 TEMPLATES = ["a photo of a {}.", "a blurry photo of a {}.", "a photo of the {}.",
              "a photo of a small {}.", "a photo of a large {}.", "a low resolution photo of a {}.",
