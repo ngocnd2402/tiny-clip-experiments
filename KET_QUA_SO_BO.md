@@ -161,22 +161,23 @@ Cùng ngân sách với bản thử cũ: 50 shard đầu, 2 epoch mỗi bước,
 | **s75** | **71,7 ± 1,0** | **37,3 ± 0,9** | **52,3 ± 0,5** | **39,2 ± 0,4** | **28,2 ± 0,8** | **18,4 ± 0,1** |
 | p50 | 54,5 ± 1,8 | 22,4 ± 1,1 | 31,3 ± 0,9 | 23,2 ± 0,3 | 16,0 ± 0,4 | 10,3 ± 0,1 |
 | **s50** | **62,9 ± 3,8** | **30,7 ± 1,0** | **38,3 ± 0,9** | **28,0 ± 0,6** | **19,7 ± 0,4** | **12,8 ± 0,3** |
-| s75 không bù bias (seed 0) | 75,2 | 39,6 | 51,3 | 38,7 | 29,1 | 18,8 |
-| s50 không bù bias (seed 0) | 63,5 | 28,8 | 35,9 | 28,0 | 19,9 | 12,7 |
+| s75 không bù bias | 75,0 ± 0,2 | 39,3 ± 0,5 | 51,4 ± 0,1 | 39,3 ± 0,6 | 29,2 ± 0,2 | 18,6 ± 0,2 |
+| s50 không bù bias | 65,2 ± 1,8 | 30,8 ± 2,2 | 37,4 ± 1,3 | 27,7 ± 0,7 | 19,7 ± 0,2 | 12,7 ± 0,2 |
 
 - **s hơn p ở cả 6 phép đo và cả hai mức.** Ở 50%: +8,4 (CIFAR-10), +8,3 (CIFAR-100), +7,0 / +4,8 (Flickr),
   +3,7 / +2,5 (COCO). Seed tệ nhất của s vẫn hơn seed tốt nhất của p ở mọi phép đo (CIFAR-10: 59,2 so với 56,5;
   CIFAR-100: 29,9 so với 23,6). 7 template cho kết quả như vậy (s50 62,6 so với p50 54,9 trên CIFAR-10).
 - s50 dao động mạnh trên CIFAR-10 (seed 0 / 1 / 2: 66,7 / 59,2 / 62,7); dùng số trung bình, không dùng riêng seed 0.
-- **Bù bias đóng góp ít sau khi train** (mới 1 seed): không bù thì ngang trên CIFAR-10, Flickr t2i và COCO, kém
-  2,0 (CIFAR-100) và 2,4 (Flickr i2t) ở 50%, còn ở 75% lại hơn trên CIFAR. Phần lợi chủ yếu đến từ việc chọn kênh
-  nào để giữ; bù bias giúp model khi chưa train (loss bước đầu 4,98 so với 5,47) nhưng phần lợi đó mất dần khi train.
-  Cần thêm 2 seed cho bản không bù để kết luận.
+- **Bù bias không giúp sau khi train** (`COMPENSATE=0`, 3 seed): ở 50% hai bản ngang nhau trong độ dao động
+  (không bù − có bù: +2,3 / +0,1 / −0,9 / −0,3 / 0,0 / −0,1). Ở 75% bản không bù còn hơn trên CIFAR (+3,2 CIFAR-10,
+  +2,0 CIFAR-100; seed tệ nhất không bù 74,7 hơn seed tốt nhất có bù 72,8), retrieval ngang nhau. Bù bias chỉ giúp
+  model khi chưa train (loss bước đầu 4,98 so với 5,48); toàn bộ phần lợi của chuỗi s đến từ việc chọn kênh nào
+  để giữ. Bản không bù cũng hơn p ở cả 6 phép đo và hai mức.
 - p chạy lại trên A100 (seed 0) gần với bản thử cũ trên 2080 Ti: p50 53,4 / 22,1 / 30,4 / 22,9 / 15,9 / 10,3 so với
   54,9 / 22,9 / 31,7 / 22,4 / 16,4 / 10,3. Bảng trên chỉ dùng số A100.
 - Ở bước 2, các kênh residual đầu của s75 gần như đã là các kênh quan trọng nhất (năng lượng giữ lại 0,881 với k đầu,
   0,882 với top-k): thứ tự sắp ở bước 1 còn giữ được sau khi train.
 - 5 chuỗi seed 1/2 và không bù chạy đồng thời trên một A100 (dùng chung với job khác): số tốc độ trong các file p
   không dùng được.
-- Kết quả: `out/eval_{,seed1_,seed2_}preview_extra_s.json`, `out/eval_nocomp_preview_extra_s.json`,
+- Kết quả: `out/eval_{,seed1_,seed2_}preview_extra_s.json`, `out/eval_nocomp{,_seed1,_seed2}_preview_extra_s.json`,
   `out/eval_{,seed1_,seed2_}a100_preview_trained_p.json`.
