@@ -484,28 +484,32 @@
 % ================================================================ NEW: PAPER VS OUR PART
 
 % ================================================================ 21. PROPOSAL: OVERVIEW
-\begin{frame}{Compressing CLIP with TinyCLIP's technique}
+\begin{frame}{Compressing CLIP with TinyCLIP's technique: three steps}
   \begin{center}
   \begin{tikzpicture}
-    \node[red, text width=3.3cm, minimum height=1.1cm] (tea) at (0,1.5) {\textbf{Teacher: CLIP ViT-B/32}\\ this paper's model, frozen};
-    \node[red, text width=3.3cm, minimum height=1.1cm, fill=white] (stu) at (0,-1.5) {\textbf{Student: CLIP-small}\\ a pruned copy of the teacher, trained};
-    \node[grey, text width=2.5cm] (at) at (4.4,1.5) {teacher affinity $A^{t}$\\ ($N\times N$ softmax)};
-    \node[grey, text width=2.5cm] (as) at (4.4,-1.5) {student affinity $A^{s}$\\ ($N\times N$ softmax)};
+    \node[red, text width=3.3cm, minimum height=1.1cm] (tea) at (0,1.9) {\textbf{Teacher: CLIP ViT-B/32}\\ frozen, never updated};
+    \node[red, text width=3.3cm, minimum height=1.1cm, fill=white] (stu) at (0,-1.9) {\textbf{Student: CLIP-small}\\ a smaller copy, trained};
+    \node[grey, text width=2.6cm] (at) at (4.6,1.9) {teacher table $A^{t}$\\ ($N\times N$ softmax)};
+    \node[grey, text width=2.6cm] (as) at (4.6,-1.9) {student table $A^{s}$\\ ($N\times N$ softmax)};
+    \node[red, text width=3.3cm] (ls) at (4.6,0) {\textbf{loss} $=\mathrm{CE}(A^{s},A^{t})$\\ {\scriptsize how far $A^{s}$ is from $A^{t}$}};
     \draw[arr] (tea) -- (at);
     \draw[arr] (stu) -- (as);
-    \draw[arr, color=crimson, dashed] (at) -- node[right, font=\scriptsize, align=left, color=crimson] {\textbf{(1) affinity mimicking}\\ $A^{t}$ is the target for $A^{s}$} (as);
-    \draw[arr, color=crimson] (tea) -- node[left, font=\scriptsize, align=right, color=crimson] {\textbf{(2) weight inheritance}\\ start from a subset\\ of CLIP's own weights} (stu);
-    \node[font=\scriptsize\bfseries, color=crimson] at (9.3,2.3) {(3) multi-stage};
-    \node[box, minimum width=1.3cm] (m1) at (9.3,1.5) {100\%};
-    \node[box, minimum width=1.3cm] (m2) at (9.3,0.25) {75\%};
-    \node[red, minimum width=1.3cm] (m3) at (9.3,-1.0) {50\%};
+    \draw[arr, dashed] (at) -- (ls);
+    \draw[arr, dashed] (as) -- (ls);
+    \draw[arr, color=crimson] (ls.west) -- ++(-1.1,0) |- node[pos=0.75, above, font=\scriptsize, color=crimson] {update the student only} (stu.east |- 0,-1.35);
+    \draw[arr, color=crimson] (tea) -- node[left, font=\scriptsize, align=right, color=crimson] {\textbf{Step 1: cut}\\ weight inheritance:\\ keep a subset of\\ CLIP's weights} (stu);
+    \node[font=\scriptsize\bfseries, color=crimson, align=left, text width=2.4cm] at (7.9,0) {Step 2: train,\\ affinity mimicking\\ (every batch)};
+    \node[font=\scriptsize\bfseries, color=crimson] at (11.0,2.4) {Step 3: repeat, smaller};
+    \node[box, minimum width=1.3cm] (m1) at (11.0,1.7) {100\%};
+    \node[box, minimum width=1.3cm] (m2) at (11.0,0.45) {75\%};
+    \node[red, minimum width=1.3cm] (m3) at (11.0,-0.8) {50\%};
     \foreach \a/\b in {m1/m2,m2/m3}{ \draw[arr] (\a) -- (\b); }
-    \node[font=\tiny, color=mid, align=center] at (9.3,-1.8) {our target: transformers\\ halved ($\approx$56\% of all\\ parameters)};
+    \node[font=\tiny, color=mid, align=center] at (11.0,-1.6) {target: transformers halved\\ ($\approx$56\% of all parameters)};
   \end{tikzpicture}
   \end{center}
-  \vspace{-2pt}
-  {\footnotesize (1) gives a richer training signal than one-hot labels, (2) starts the student from CLIP's own weights, (3) shrinks the model in 25\% steps instead of one big cut. The teacher is always the original CLIP.}\\[2pt]
-  {\tiny Method: Wu et al., ICCV 2023, Sec.~3. With 25\% steps, a 50\% target takes two stages.}
+  \vspace{-4pt}
+  {\footnotesize \textbf{Step 1} cuts CLIP into a student that starts from CLIP's own weights. \textbf{Step 2} trains it: on each batch both models build their $N\times N$ table, the loss measures how far the student's table is from the teacher's, and only the student is updated. \textbf{Step 3} repeats at 75\% and then 50\%; the teacher is always the original CLIP.}\\[2pt]
+  {\tiny Method: Wu et al., ICCV 2023, Sec. 3. $N$ = number of image--text pairs in a batch.}
 \end{frame}
 
 % ================================================================ 22. PROPOSAL: AFFINITY MIMICKING
