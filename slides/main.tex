@@ -627,7 +627,7 @@
   \vspace{3pt}
   \begin{columns}[T]
     \begin{column}{0.52\textwidth}
-      \begin{block}{Problem and fix (T.~Phan)}
+      \begin{block}{Problem and fix}
         \footnotesize
         \begin{itemize}
           \item TinyCLIP keeps the \emph{first} $k$ units of the image tower; cut from CLIP, the untrained student is at chance ($\approx$10\% on CIFAR-10).
@@ -790,7 +790,7 @@
         \footnotesize
         TinyCLIP's manual inheritance keeps the \emph{first} $k$ channels, heads and MLP neurons of the image tower. Cut from CLIP, the untrained student is already at chance on CIFAR-10 (about 10\%); cutting the text tower costs almost nothing.
       \end{block}
-      \begin{block}{Our fix (T.~Phan)}
+      \begin{block}{Our fix}
         \footnotesize
         \begin{enumerate}
           \item Score every channel, head and neuron on CC3M images (activation size, Taylor or FLAP).
