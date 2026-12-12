@@ -450,58 +450,44 @@
 
 % ================================================================ 20. PROPOSAL: MOTIVATION
 \section{Proposal}
-\begin{frame}{A smaller CLIP that keeps zero-shot transfer}
+\begin{frame}{A smaller CLIP: the question, the paper, our part}
+  \begin{block}{Research question}
+    \footnotesize
+    Can we shrink CLIP ViT-B/32 to \hl{about 56\% of its parameters} and keep its zero-shot transfer, without training a small CLIP from scratch? With less than 1\% of the paper's data and one GPU, how much survives, and which part of the recipe matters?
+  \end{block}
   \begin{columns}[T]
-    \begin{column}{0.52\textwidth}
+    \begin{column}{0.30\textwidth}
       \textbf{Why size matters}
+      \footnotesize
       \begin{itemize}
-        \item The headline 76.2\% comes from the \hl{largest} model, ViT-L/14@336px.
-        \item CLIP is now a building block (Stable Diffusion, LLaVA, open-vocabulary detection): its size and latency are paid again in every system built on top of it.
-        \item Training a CLIP from scratch is costly: the largest models took \hl{12--18 days on 256--592 V100 GPUs} (paper, Sec.~2.5).
+        \item CLIP is a building block (Stable Diffusion, LLaVA, open-vocabulary detection): its size and latency are paid again in every system on top.
+        \item Training one from scratch is costly: the largest models took \hl{12--18 days on 256--592 V100 GPUs}.
       \end{itemize}
     \end{column}
-    \begin{column}{0.44\textwidth}
-      \begin{block}{Research question}
-        Can we shrink CLIP ViT-B/32 to \hl{about 56\% of its parameters} (both transformers roughly halved) and keep its zero-shot transfer, without training a small CLIP from scratch?
+    \begin{column}{0.33\textwidth}
+      \begin{block}{TinyCLIP paper (Wu et al., ICCV 2023)}
+        \footnotesize
+        \begin{itemize}
+          \item A compression method: weight inheritance, affinity mimicking, several stages.
+          \item Trained on LAION-400M with 8 GPUs.
+          \item Code is public; we use it \hl{unchanged}.
+        \end{itemize}
       \end{block}
-      \begin{block}{Our part: re-test TinyCLIP's recipe}
-        Compress CLIP \emph{itself} with the technique of \textbf{TinyCLIP} (Wu et al., ICCV 2023): weight inheritance and affinity mimicking. CLIP ViT-B/32 is both the \hl{baseline} and the \hl{teacher}.
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \begin{block}{Our part}
+        \footnotesize
+        \begin{itemize}
+          \item A controlled re-test: CC3M ($\approx$3M pairs), one GPU, batch 256, four hypotheses (H1--H4).
+          \item Evaluated by ourselves: zero-shot CIFAR, Flickr30k and COCO retrieval, parameters, throughput.
+          \item \hl{One extension of our own}: which channels to keep.
+        \end{itemize}
       \end{block}
-      {\scriptsize\color{mid} A controlled re-test of the paper's recipe under a small budget, plus one extension of our own.}
     \end{column}
   \end{columns}
 \end{frame}
 
 % ================================================================ NEW: PAPER VS OUR PART
-\begin{frame}{The TinyCLIP paper and our part}
-  \begin{columns}[T]
-    \begin{column}{0.48\textwidth}
-      \begin{block}{TinyCLIP paper (Wu et al., ICCV 2023)}
-        \small
-        \begin{itemize}
-          \item A compression method: weight inheritance, affinity mimicking, several stages.
-          \item Compresses CLIP, among others ViT-B/32, into smaller students.
-          \item Trained on LAION-400M with 8 GPUs and a large batch.
-          \item Code is public; we use it \hl{unchanged}.
-        \end{itemize}
-      \end{block}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{block}{Our part}
-        \small
-        \begin{itemize}
-          \item A controlled re-test of the recipe, plus \hl{one extension of our own}: which channels to keep.
-          \item The same data for every student: CC3M ($\approx$3M pairs), one GPU, batch 256.
-          \item Four hypotheses (H1--H4), evaluated by ourselves: zero-shot CIFAR, Flickr30k and COCO retrieval, parameters, throughput.
-        \end{itemize}
-      \end{block}
-    \end{column}
-  \end{columns}
-  \vspace{6pt}
-  \begin{block}{Question}
-    With less than 1\% of the paper's data and one GPU, how much zero-shot transfer survives, and which part of the recipe matters?
-  \end{block}
-\end{frame}
 
 % ================================================================ 21. PROPOSAL: OVERVIEW
 \begin{frame}{Compressing CLIP with TinyCLIP's technique}
@@ -529,76 +515,8 @@
 \end{frame}
 
 % ================================================================ 22. PROPOSAL: AFFINITY MIMICKING
-\begin{frame}{Affinity mimicking: the CLIP loss with soft targets}
-  In the notation of our loss slides, the \emph{affinities} are the row and column softmaxes of $S$:
-  $A_{I2T}(i,j)=p(j\mid i)$ and $A_{T2I}(i,j)=q(i\mid j)$.
-  \[
-    \mathcal{L}_{\text{distill}}=\mathrm{CE}\bigl(A^{s}_{I2T},A^{t}_{I2T}\bigr)+\mathrm{CE}\bigl(A^{s}_{T2I},A^{t}_{T2I}\bigr),
-    \qquad
-    \mathrm{CE}(A^{s},A^{t})=-\frac1N\sum_{i}\sum_{j}A^{t}(i,j)\log A^{s}(i,j).
-  \]
-  \vspace{-8pt}
-  {\tiny TinyCLIP Eq.~2--3. The expanded CE and the link to $p,q$ are our notation.}
-  \begin{columns}[T]
-    \begin{column}{0.5\textwidth}
-      \begin{center}
-      \begin{tikzpicture}[x=0.66cm,y=0.52cm, cell/.style={minimum width=0.62cm, minimum height=0.48cm, inner sep=0pt, font=\tiny}]
-        \node[font=\scriptsize\bfseries] at (2,0.1) {CLIP target: $I$};
-        \foreach \i in {1,2,3}{\foreach \j in {1,2,3}{
-          \ifnum\i=\j
-            \node[cell, draw=crimson, fill=crimson!28] at (\j,-\i) {1};
-          \else
-            \node[cell, draw=mid, fill=wash] at (\j,-\i) {0};
-          \fi }}
-        \node[font=\scriptsize\bfseries] at (7,0.1) {TinyCLIP target: $A^{t}_{I2T}$};
-        \foreach \i/\a/\b/\c in {1/0.82/0.07/0.11, 2/0.12/0.55/0.33, 3/0.24/0.09/0.67}{
-          \node[cell, draw=mid, fill=wash] at (6,-\i) {\a};
-          \node[cell, draw=mid, fill=wash] at (7,-\i) {\b};
-          \node[cell, draw=mid, fill=wash] at (8,-\i) {\c};
-        }
-        \node[cell, draw=crimson, fill=crimson!28] at (6,-1) {0.82};
-        \node[cell, draw=crimson, fill=crimson!28] at (7,-2) {0.55};
-        \node[cell, draw=crimson, fill=crimson!28] at (8,-3) {0.67};
-      \end{tikzpicture}
-      \end{center}
-      {\tiny Illustrative: the rows of our $3\times3$ worked example ($\tau=0.1$) used as a teacher.}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{block}{Reading it}
-        \footnotesize
-        \begin{itemize}
-          \item With $A^{t}=I$ the two terms are exactly our $\mathcal{L}_{I\to T}$ and $\mathcal{L}_{T\to I}$: CLIP is the special case (TinyCLIP's $L_0$).
-          \item Soft targets also say \emph{how wrong} each wrong caption is (for $I_2$, $T_3$ is closer than $T_1$), as in knowledge distillation (Hinton et al., 2015).
-          \item The \hl{alignment itself} is distilled: the student copies how the teacher relates every image to every caption in the batch, not the image or text features alone.
-        \end{itemize}
-      \end{block}
-    \end{column}
-  \end{columns}
-\end{frame}
 
 % ================================================================ 23. PROPOSAL: WEIGHT INHERITANCE
-\begin{frame}{Weight inheritance and multi-stage compression}
-  \begin{columns}[T]
-    \begin{column}{0.54\textwidth}
-      \textbf{Manual inheritance.} TinyCLIP's redundancy analysis: the text encoder is redundant in \hl{depth}, the image encoder in \hl{width}. So the student keeps $k$ of the text layers and, in the paper, the \emph{first} $k$ image channels, heads and neurons. \hl{Our extension keeps the $k$ most important ones instead} (H4, slides 24--25).\\[6pt]
-      \textbf{Automatic inheritance} (learnable masks with a sparsity loss) is TinyCLIP's other option; \hl{we use manual inheritance}.
-    \end{column}
-    \begin{column}{0.43\textwidth}
-      \begin{center}
-      \begin{tikzpicture}
-        \node[box, minimum width=0.95cm] (n1) at (0,0) {100\%};
-        \node[box, minimum width=0.95cm] (n2) at (1.55,0) {75\%};
-        \node[red, minimum width=0.95cm] (n3) at (3.1,0) {50\%};
-        \foreach \a/\b in {n1/n2,n2/n3}{ \draw[arr] (\a) -- (\b); }
-      \end{tikzpicture}
-      \end{center}
-      {\scriptsize Each stage: inherit weights from the previous stage $\to$ distil from the \emph{original} teacher.}\\[6pt]
-      \begin{block}{Why inherit weights?}
-        \footnotesize A randomly initialised student must learn image--text alignment from scratch. Inherited weights start it close to the teacher, so distillation should converge much faster; several small cuts avoid discarding too many useful weights at once.
-      \end{block}
-    \end{column}
-  \end{columns}
-\end{frame}
 
 % ================================================================ NEW: QUANTIZATION
 \begin{frame}{Compression versus quantization}
@@ -710,42 +628,10 @@
 \end{frame}
 
 % ================================================================ EXTENSION: IMPORTANCE-ORDERED INHERITANCE
-\begin{frame}{Our extension (H4): keep the important channels, not the first ones}
-  \begin{columns}[T]
-    \begin{column}{0.52\textwidth}
-      \begin{block}{The problem}
-        \footnotesize
-        TinyCLIP's manual inheritance keeps the \emph{first} $k$ channels, heads and MLP neurons of the image tower. Cut from CLIP, the untrained student is already at chance on CIFAR-10 (about 10\%); cutting the text tower costs almost nothing.
-      \end{block}
-      \begin{block}{Our fix (T.~Phan)}
-        \footnotesize
-        \begin{enumerate}
-          \item Score every channel, head and neuron on CC3M images (activation size, Taylor or FLAP).
-          \item Permute the weights so the top $k$ come first; the function does not change.
-          \item Run TinyCLIP's unchanged ``keep the first $k$'' inheritance and training; rescore before the 75\%$\to$50\% stage.
-        \end{enumerate}
-      \end{block}
-    \end{column}
-    \begin{column}{0.44\textwidth}
-      \begin{center}
-      \footnotesize
-      \begin{tabular}{@{}lc@{}}
-        \toprule
-        Untrained image tower, first-$k$ cut & CIFAR-10 \\ \midrule
-        CLIP (no cut) & 88.3 \\
-        channels $768\to640$ & 29.0 \\
-        heads $12\to8$ & 33.7 \\
-        MLP neurons $3072\to2560$ & 47.8 \\ \midrule
-        all three, 75\% & 10.5 \\
-        \textbf{all three, 75\%, importance order} & \textbf{36.5} \\ \bottomrule
-      \end{tabular}
-      \end{center}
-      {\scriptsize\color{mid} Each cut hurts alone and together they collapse. The importance order is also paired with a bias fix that folds the mean output of the dropped units into the biases. A one-cut 50\% student still collapses, so the fix goes with the multi-stage schedule.}
-    \end{column}
-  \end{columns}
-\end{frame}
 
-\begin{frame}{Importance-ordered inheritance beats the first-$k$ cut}
+
+% ================================================================ NEW: LIMITS AND PLAN
+\begin{frame}{Our extension (H4): keep the important channels, not the first ones}
   \begin{center}
   \footnotesize\renewcommand{\arraystretch}{0.9}
   \begin{tabular}{@{}lcccc@{}}
@@ -760,28 +646,27 @@
   {\scriptsize\color{mid} Small-scale run on an A100: first 50 of 576 CC3M shards, 2 epochs per stage, seeds 0, 1, 2. Same recipe, loss and budget in both rows; only the choice of units differs.}
   \vspace{3pt}
   \begin{columns}[T]
-    \begin{column}{0.48\textwidth}
-      \begin{block}{What it shows}
+    \begin{column}{0.52\textwidth}
+      \begin{block}{Problem and fix (T.~Phan)}
         \footnotesize
         \begin{itemize}
-          \item At 50\%: $+10.7$ on CIFAR-10, $+8.4$ on CIFAR-100, $+4.5$ and $+2.4$ on retrieval.
-          \item The worst importance-ordered seed beats the best first-$k$ seed in every column.
+          \item TinyCLIP keeps the \emph{first} $k$ channels, heads and neurons of the image tower. Cut from CLIP, the untrained student is at chance on CIFAR-10 ($\approx$10\%).
+          \item Fix: score the units on CC3M images and permute the weights so the top $k$ come first (the function does not change); the inheritance code stays unchanged. Untrained 75\%: 10.5 $\to$ 36.5.
         \end{itemize}
       \end{block}
     \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{block}{Why not to over-read it}
+    \begin{column}{0.44\textwidth}
+      \begin{block}{Reading it}
         \footnotesize
         \begin{itemize}
-          \item Small scale only; with the full CC3M the first-$k$ student reaches 43.7 on CIFAR-100, so the gap may shrink.
-          \item After training, the bias fix is not needed; the gain comes from which units are kept.
+          \item The worst importance-ordered seed beats the best first-$k$ seed in every column.
+          \item Small scale only: with the full CC3M the first-$k$ student reaches 43.7 on CIFAR-100, so the gap may shrink.
         \end{itemize}
       \end{block}
     \end{column}
   \end{columns}
 \end{frame}
 
-% ================================================================ NEW: LIMITS AND PLAN
 \begin{frame}{Limits of our setup and plan for the final report}
   \begin{columns}[T]
     \begin{column}{0.5\textwidth}
@@ -848,6 +733,147 @@
 % ================================================================ BACKUP
 \appendix
 \section{Backup}
+\begin{frame}{Affinity mimicking: the CLIP loss with soft targets}
+  In the notation of our loss slides, the \emph{affinities} are the row and column softmaxes of $S$:
+  $A_{I2T}(i,j)=p(j\mid i)$ and $A_{T2I}(i,j)=q(i\mid j)$.
+  \[
+    \mathcal{L}_{\text{distill}}=\mathrm{CE}\bigl(A^{s}_{I2T},A^{t}_{I2T}\bigr)+\mathrm{CE}\bigl(A^{s}_{T2I},A^{t}_{T2I}\bigr),
+    \qquad
+    \mathrm{CE}(A^{s},A^{t})=-\frac1N\sum_{i}\sum_{j}A^{t}(i,j)\log A^{s}(i,j).
+  \]
+  \vspace{-8pt}
+  {\tiny TinyCLIP Eq.~2--3. The expanded CE and the link to $p,q$ are our notation.}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{center}
+      \begin{tikzpicture}[x=0.66cm,y=0.52cm, cell/.style={minimum width=0.62cm, minimum height=0.48cm, inner sep=0pt, font=\tiny}]
+        \node[font=\scriptsize\bfseries] at (2,0.1) {CLIP target: $I$};
+        \foreach \i in {1,2,3}{\foreach \j in {1,2,3}{
+          \ifnum\i=\j
+            \node[cell, draw=crimson, fill=crimson!28] at (\j,-\i) {1};
+          \else
+            \node[cell, draw=mid, fill=wash] at (\j,-\i) {0};
+          \fi }}
+        \node[font=\scriptsize\bfseries] at (7,0.1) {TinyCLIP target: $A^{t}_{I2T}$};
+        \foreach \i/\a/\b/\c in {1/0.82/0.07/0.11, 2/0.12/0.55/0.33, 3/0.24/0.09/0.67}{
+          \node[cell, draw=mid, fill=wash] at (6,-\i) {\a};
+          \node[cell, draw=mid, fill=wash] at (7,-\i) {\b};
+          \node[cell, draw=mid, fill=wash] at (8,-\i) {\c};
+        }
+        \node[cell, draw=crimson, fill=crimson!28] at (6,-1) {0.82};
+        \node[cell, draw=crimson, fill=crimson!28] at (7,-2) {0.55};
+        \node[cell, draw=crimson, fill=crimson!28] at (8,-3) {0.67};
+      \end{tikzpicture}
+      \end{center}
+      {\tiny Illustrative: the rows of our $3\times3$ worked example ($\tau=0.1$) used as a teacher.}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Reading it}
+        \footnotesize
+        \begin{itemize}
+          \item With $A^{t}=I$ the two terms are exactly our $\mathcal{L}_{I\to T}$ and $\mathcal{L}_{T\to I}$: CLIP is the special case (TinyCLIP's $L_0$).
+          \item Soft targets also say \emph{how wrong} each wrong caption is (for $I_2$, $T_3$ is closer than $T_1$), as in knowledge distillation (Hinton et al., 2015).
+          \item The \hl{alignment itself} is distilled: the student copies how the teacher relates every image to every caption in the batch, not the image or text features alone.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Weight inheritance and multi-stage compression}
+  \begin{columns}[T]
+    \begin{column}{0.54\textwidth}
+      \textbf{Manual inheritance.} TinyCLIP's redundancy analysis: the text encoder is redundant in \hl{depth}, the image encoder in \hl{width}. So the student keeps $k$ of the text layers and, in the paper, the \emph{first} $k$ image channels, heads and neurons. \hl{Our extension keeps the $k$ most important ones instead} (H4; see the extension slide).\\[6pt]
+      \textbf{Automatic inheritance} (learnable masks with a sparsity loss) is TinyCLIP's other option; \hl{we use manual inheritance}.
+    \end{column}
+    \begin{column}{0.43\textwidth}
+      \begin{center}
+      \begin{tikzpicture}
+        \node[box, minimum width=0.95cm] (n1) at (0,0) {100\%};
+        \node[box, minimum width=0.95cm] (n2) at (1.55,0) {75\%};
+        \node[red, minimum width=0.95cm] (n3) at (3.1,0) {50\%};
+        \foreach \a/\b in {n1/n2,n2/n3}{ \draw[arr] (\a) -- (\b); }
+      \end{tikzpicture}
+      \end{center}
+      {\scriptsize Each stage: inherit weights from the previous stage $\to$ distil from the \emph{original} teacher.}\\[6pt]
+      \begin{block}{Why inherit weights?}
+        \footnotesize A randomly initialised student must learn image--text alignment from scratch. Inherited weights start it close to the teacher, so distillation should converge much faster; several small cuts avoid discarding too many useful weights at once.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Extension, in detail: diagnosis and fix}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \begin{block}{The problem}
+        \footnotesize
+        TinyCLIP's manual inheritance keeps the \emph{first} $k$ channels, heads and MLP neurons of the image tower. Cut from CLIP, the untrained student is already at chance on CIFAR-10 (about 10\%); cutting the text tower costs almost nothing.
+      \end{block}
+      \begin{block}{Our fix (T.~Phan)}
+        \footnotesize
+        \begin{enumerate}
+          \item Score every channel, head and neuron on CC3M images (activation size, Taylor or FLAP).
+          \item Permute the weights so the top $k$ come first; the function does not change.
+          \item Run TinyCLIP's unchanged ``keep the first $k$'' inheritance and training; rescore before the 75\%$\to$50\% stage.
+        \end{enumerate}
+      \end{block}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{center}
+      \footnotesize
+      \begin{tabular}{@{}lc@{}}
+        \toprule
+        Untrained image tower, first-$k$ cut & CIFAR-10 \\ \midrule
+        CLIP (no cut) & 88.3 \\
+        channels $768\to640$ & 29.0 \\
+        heads $12\to8$ & 33.7 \\
+        MLP neurons $3072\to2560$ & 47.8 \\ \midrule
+        all three, 75\% & 10.5 \\
+        \textbf{all three, 75\%, importance order} & \textbf{36.5} \\ \bottomrule
+      \end{tabular}
+      \end{center}
+      {\scriptsize\color{mid} Each cut hurts alone and together they collapse. The importance order is also paired with a bias fix that folds the mean output of the dropped units into the biases. A one-cut 50\% student still collapses, so the fix goes with the multi-stage schedule.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Extension, in detail: results over three seeds}
+  \begin{center}
+  \footnotesize\renewcommand{\arraystretch}{0.9}
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    Model (3 seeds, mean $\pm$ std) & CIFAR-10 & CIFAR-100 & Flickr t2i R@1 & COCO t2i R@1 \\ \midrule
+    First-$k$ (TinyCLIP) 75\% & $65.6\pm3.3$ & $32.1\pm0.5$ & $36.0\pm0.3$ & $16.2\pm0.1$ \\
+    \textbf{Importance order} 75\% & $\mathbf{75.0}\pm0.2$ & $\mathbf{39.3}\pm0.5$ & $\mathbf{39.3}\pm0.6$ & $\mathbf{18.6}\pm0.2$ \\ \midrule
+    First-$k$ (TinyCLIP) 50\% & $54.5\pm1.8$ & $22.4\pm1.1$ & $23.2\pm0.3$ & $10.3\pm0.1$ \\
+    \textbf{Importance order} 50\% & $\mathbf{65.2}\pm1.8$ & $\mathbf{30.8}\pm2.2$ & $\mathbf{27.7}\pm0.7$ & $\mathbf{12.7}\pm0.2$ \\ \bottomrule
+  \end{tabular}
+  \end{center}
+  {\scriptsize\color{mid} Small-scale run on an A100: first 50 of 576 CC3M shards, 2 epochs per stage, seeds 0, 1, 2. Same recipe, loss and budget in both rows; only the choice of units differs.}
+  \vspace{3pt}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{What it shows}
+        \footnotesize
+        \begin{itemize}
+          \item At 50\%: $+10.7$ on CIFAR-10, $+8.4$ on CIFAR-100, $+4.5$ and $+2.4$ on retrieval.
+          \item The worst importance-ordered seed beats the best first-$k$ seed in every column.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{Why not to over-read it}
+        \footnotesize
+        \begin{itemize}
+          \item Small scale only; with the full CC3M the first-$k$ student reaches 43.7 on CIFAR-100, so the gap may shrink.
+          \item After training, the bias fix is not needed; the gain comes from which units are kept.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
 
 \begin{frame}{The paper's overview, in one figure}
   \begin{center}
