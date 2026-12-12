@@ -492,7 +492,7 @@
         \begin{itemize}
           \item A controlled re-test of the recipe, plus \hl{one extension of our own}: which channels to keep.
           \item The same data for every student: CC3M ($\approx$3M pairs), one GPU, batch 256.
-          \item Four models, three hypotheses (H1--H3), evaluated by ourselves: zero-shot CIFAR, Flickr30k and COCO retrieval, parameters, throughput.
+          \item Four hypotheses (H1--H4), evaluated by ourselves: zero-shot CIFAR, Flickr30k and COCO retrieval, parameters, throughput.
         \end{itemize}
       \end{block}
     \end{column}
@@ -580,7 +580,7 @@
 \begin{frame}{Weight inheritance and multi-stage compression}
   \begin{columns}[T]
     \begin{column}{0.54\textwidth}
-      \textbf{Manual inheritance.} TinyCLIP's redundancy analysis: the text encoder is redundant in \hl{depth}, the image encoder in \hl{width}. So the student keeps $k$ uniformly spaced text layers and the first $k$ image channels.\\[6pt]
+      \textbf{Manual inheritance.} TinyCLIP's redundancy analysis: the text encoder is redundant in \hl{depth}, the image encoder in \hl{width}. So the student keeps $k$ of the text layers and, in the paper, the \emph{first} $k$ image channels, heads and neurons. \hl{Our extension keeps the $k$ most important ones instead} (H4, slides 24--25).\\[6pt]
       \textbf{Automatic inheritance} (learnable masks with a sparsity loss) is TinyCLIP's other option; \hl{we use manual inheritance}.
     \end{column}
     \begin{column}{0.43\textwidth}
@@ -627,7 +627,7 @@
 
 % ================================================================ 24. PROPOSAL: PLAN
 \section{Our study}
-\begin{frame}{Four models and three hypotheses}
+\begin{frame}{Models and four hypotheses}
   \begin{center}
   \scriptsize
   \begin{tabular}{@{}llll@{}}
@@ -636,7 +636,8 @@
     CLIP ViT-B/32 (OpenAI) & 100\% & released weights & \textbf{Baseline}, teacher \\
     CLIP-small, plain loss & $\approx$56\% & inherited weights + one-hot CLIP loss & Ablation: no distillation \\
     CLIP-small, random init & $\approx$56\% & random weights + affinity mimicking & Ablation: no inheritance \\
-    \textbf{CLIP-small, TinyCLIP} & $\approx$56\% & inherited weights + affinity mimicking & \textbf{Proposed} \\ \bottomrule
+    \textbf{CLIP-small, TinyCLIP} & $\approx$56\% & inherited weights + affinity mimicking & \textbf{Proposed} \\
+    CLIP-small, importance order & $\approx$56\% & the most important units inherited + affinity mimicking & \textbf{Our extension} \\ \bottomrule
   \end{tabular}
   \end{center}
   \vspace{2pt}
@@ -648,6 +649,7 @@
           \item The proposed CLIP-small stays close to CLIP ViT-B/32 in zero-shot accuracy, with about 56\% of the parameters.
           \item Affinity mimicking beats the plain CLIP loss on the same CLIP-small.
           \item Weight inheritance beats random initialisation at the same budget.
+          \item Inheriting the most important units beats inheriting the first $k$ (our extension).
         \end{enumerate}
       \end{block}
     \end{column}
@@ -708,7 +710,7 @@
 \end{frame}
 
 % ================================================================ EXTENSION: IMPORTANCE-ORDERED INHERITANCE
-\begin{frame}{Our extension: keep the important channels, not the first ones}
+\begin{frame}{Our extension (H4): keep the important channels, not the first ones}
   \begin{columns}[T]
     \begin{column}{0.52\textwidth}
       \begin{block}{The problem}
