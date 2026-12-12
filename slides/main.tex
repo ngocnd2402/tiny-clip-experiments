@@ -452,35 +452,29 @@
 \section{Proposal}
 \begin{frame}{A smaller CLIP: the question, the paper, our part}
   \begin{block}{Research question}
-    \footnotesize
-    Can we shrink CLIP ViT-B/32 to \hl{about 56\% of its parameters} and keep its zero-shot transfer, without training a small CLIP from scratch? With less than 1\% of the paper's data and one GPU, how much survives, and which part of the recipe matters?
+    \small
+    Can we shrink CLIP ViT-B/32 to \hl{about 56\% of its parameters} and keep its zero-shot transfer, without training from scratch? With under 1\% of the paper's data and one GPU, how much survives?
   \end{block}
+  {\small \textbf{Why it matters.} CLIP is a building block (Stable Diffusion, LLaVA), so its size and latency are paid again in every system built on it. Training one is costly: the largest models took \hl{12--18 days on 256--592 V100 GPUs}.}
+  \vspace{4pt}
   \begin{columns}[T]
-    \begin{column}{0.30\textwidth}
-      \textbf{Why size matters}
-      \footnotesize
-      \begin{itemize}
-        \item CLIP is a building block (Stable Diffusion, LLaVA, open-vocabulary detection): its size and latency are paid again in every system on top.
-        \item Training one from scratch is costly: the largest models took \hl{12--18 days on 256--592 V100 GPUs}.
-      \end{itemize}
-    \end{column}
-    \begin{column}{0.33\textwidth}
-      \begin{block}{TinyCLIP paper (Wu et al., ICCV 2023)}
-        \footnotesize
+    \begin{column}{0.48\textwidth}
+      \begin{block}{TinyCLIP paper (Wu et al., 2023)}
+        \small
         \begin{itemize}
-          \item A compression method: weight inheritance, affinity mimicking, several stages.
-          \item Trained on LAION-400M with 8 GPUs.
-          \item Code is public; we use it \hl{unchanged}.
+          \item Weight inheritance, affinity mimicking, several stages.
+          \item LAION-400M, 8 GPUs.
+          \item Public code, used \hl{unchanged}.
         \end{itemize}
       \end{block}
     \end{column}
-    \begin{column}{0.33\textwidth}
+    \begin{column}{0.48\textwidth}
       \begin{block}{Our part}
-        \footnotesize
+        \small
         \begin{itemize}
-          \item A controlled re-test: CC3M ($\approx$3M pairs), one GPU, batch 256, four hypotheses (H1--H4).
-          \item Evaluated by ourselves: zero-shot CIFAR, Flickr30k and COCO retrieval, parameters, throughput.
-          \item \hl{One extension of our own}: which channels to keep.
+          \item A controlled re-test: CC3M, one GPU, hypotheses H1--H4.
+          \item Evaluated by ourselves on CIFAR, Flickr30k, COCO.
+          \item \hl{One extension of our own}.
         \end{itemize}
       \end{block}
     \end{column}
@@ -534,12 +528,12 @@
   \vspace{4pt}
   \begin{block}{What we measured}
     \footnotesize
-    \textbf{Speed} (RTX 2080 Ti, fp16, batch 256): $151.3\text{M} \to 84.2\text{M}$ parameters (56\%); image tower $3027 \to 5309$ img/s ($1.75\times$), text tower $3816 \to 7096$ /s ($1.86\times$).\\[2pt]
-    \textbf{int8 weights} (accuracy only): CLIP $303 \to 152$ MB, TinyCLIP $168 \to 85$ MB. The trained TinyCLIP loses at most 0.2 points on all six measures; CLIP itself moves by at most 1.5 (CIFAR-100).
+    \textbf{Speed} (RTX 2080 Ti, fp16): with 56\% of the parameters, the image tower runs $1.75\times$ and the text tower $1.86\times$ faster.\\[2pt]
+    \textbf{int8 weights} (accuracy only): CLIP $303 \to 152$ MB, TinyCLIP $168 \to 85$ MB; the trained TinyCLIP loses at most 0.2 points.
   \end{block}
   \begin{block}{Reading it}
     \footnotesize
-    For storage alone, int8 CLIP (152 MB) beats fp16 TinyCLIP (168 MB). TinyCLIP's gain is compute, and the two combine (85 MB).
+    In storage, int8 CLIP (152 MB) beats fp16 TinyCLIP (168 MB). TinyCLIP's gain is compute; the two combine (85 MB).
   \end{block}
 \end{frame}
 
@@ -558,32 +552,18 @@
     CLIP-small, importance order & $\approx$56\% & the most important units inherited + affinity mimicking & \textbf{Our extension} \\ \bottomrule
   \end{tabular}
   \end{center}
-  \vspace{2pt}
-  \begin{columns}[T]
-    \begin{column}{0.53\textwidth}
-      \begin{block}{Hypotheses}
-        \footnotesize
-        \begin{enumerate}
-          \item The proposed CLIP-small stays close to CLIP ViT-B/32 in zero-shot accuracy, with about 56\% of the parameters.
-          \item Affinity mimicking beats the plain CLIP loss on the same CLIP-small.
-          \item Weight inheritance beats random initialisation at the same budget.
-          \item Inheriting the most important units beats inheriting the first $k$ (our extension).
-        \end{enumerate}
-      \end{block}
-    \end{column}
-    \begin{column}{0.43\textwidth}
-      \begin{block}{Setup (tentative)}
-        \footnotesize
-        \begin{itemize}
-          \item Data: CC3M ($\approx$3M pairs), the same budget for every student.
-          \item Hardware: a single GPU.
-          \item Metrics: zero-shot CIFAR-10/100, Flickr30k and COCO retrieval, parameters, throughput (ImageNet if we get access).
-        \end{itemize}
-      \end{block}
-    \end{column}
-  \end{columns}
   \vspace{4pt}
-  {\scriptsize\color{mid} Results on the next slide.}
+  \begin{block}{Hypotheses}
+    \small
+    \begin{itemize}
+      \item \textbf{H1} Close to CLIP at about 56\% of the parameters.
+      \item \textbf{H2} Affinity mimicking beats the plain CLIP loss.
+      \item \textbf{H3} Weight inheritance beats random initialisation.
+      \item \textbf{H4} Inheriting the most important units beats the first $k$ (our extension).
+    \end{itemize}
+  \end{block}
+  \vspace{2pt}
+  {\scriptsize\color{mid} Same CC3M budget for every student, one GPU. Results on the next slide.}
 \end{frame}
 
 % ================================================================ NEW: RESULTS
@@ -603,15 +583,15 @@
     One cut, no 75\% stage (6 epochs) & 84.2M & 74.4 & 42.7 & 41.7 & 20.3 \\ \bottomrule
   \end{tabular}
   \end{center}
-  {\scriptsize\color{mid} All 576 CC3M shards (2.9M pairs), 3 epochs per stage (6 for random init and for the one cut), one seed. Zero-shot with one template; retrieval R@1 in \%.}
+  {\scriptsize\color{mid} All 576 CC3M shards, 3 epochs per stage (6 for random init and the one cut), one seed. One template; retrieval R@1 in \%.}
   \vspace{1pt}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
       \begin{block}{What it shows}
         \footnotesize
         \begin{itemize}
-          \item H2 holds: at 50\%, affinity mimicking beats the plain loss by 5.6 to 11.6 points; fixing $\tau$ changes the plain loss by at most 2.7.
-          \item H1 in part: the 50\% model keeps about 70\% of CLIP's recall; CIFAR-100 is 20 points lower.
+          \item H2 holds: +5.6 to +11.6 points over the plain loss; fixing $\tau$ moves it by at most 2.7.
+          \item H1 in part: about 70\% of CLIP's recall; CIFAR-100 is 20 points lower.
         \end{itemize}
       \end{block}
     \end{column}
@@ -619,8 +599,8 @@
       \begin{block}{Why not to over-read it}
         \footnotesize
         \begin{itemize}
-          \item H3 holds: random init is 27 points lower on CIFAR-100. One cut matches two stages within about 1 point.
-          \item One seed, CC3M not LAION: gaps near 1 point are noise.
+          \item H3 holds: random init is 27 points lower on CIFAR-100; one cut matches two stages.
+          \item One seed: gaps near 1 point are noise.
         \end{itemize}
       \end{block}
     \end{column}
@@ -643,15 +623,15 @@
     \textbf{Importance order} 50\% & $\mathbf{65.2}\pm1.8$ & $\mathbf{30.8}\pm2.2$ & $\mathbf{27.7}\pm0.7$ & $\mathbf{12.7}\pm0.2$ \\ \bottomrule
   \end{tabular}
   \end{center}
-  {\scriptsize\color{mid} Small-scale run on an A100: first 50 of 576 CC3M shards, 2 epochs per stage, seeds 0, 1, 2. Same recipe, loss and budget in both rows; only the choice of units differs.}
+  {\scriptsize\color{mid} Small-scale run on an A100: first 50 of 576 shards, 2 epochs per stage, 3 seeds. Only the choice of units differs.}
   \vspace{3pt}
   \begin{columns}[T]
     \begin{column}{0.52\textwidth}
       \begin{block}{Problem and fix (T.~Phan)}
         \footnotesize
         \begin{itemize}
-          \item TinyCLIP keeps the \emph{first} $k$ channels, heads and neurons of the image tower. Cut from CLIP, the untrained student is at chance on CIFAR-10 ($\approx$10\%).
-          \item Fix: score the units on CC3M images and permute the weights so the top $k$ come first (the function does not change); the inheritance code stays unchanged. Untrained 75\%: 10.5 $\to$ 36.5.
+          \item TinyCLIP keeps the \emph{first} $k$ units of the image tower; cut from CLIP, the untrained student is at chance ($\approx$10\% on CIFAR-10).
+          \item Fix: rank units by importance on CC3M images and reorder them, so the top $k$ come first. Untrained 75\%: 10.5 $\to$ 36.5.
         \end{itemize}
       \end{block}
     \end{column}
@@ -659,8 +639,8 @@
       \begin{block}{Reading it}
         \footnotesize
         \begin{itemize}
-          \item The worst importance-ordered seed beats the best first-$k$ seed in every column.
-          \item Small scale only: with the full CC3M the first-$k$ student reaches 43.7 on CIFAR-100, so the gap may shrink.
+          \item The worst importance seed beats the best first-$k$ seed in every column.
+          \item Small scale only: the full-scale first-$k$ model reaches 43.7 on CIFAR-100.
         \end{itemize}
       \end{block}
     \end{column}
