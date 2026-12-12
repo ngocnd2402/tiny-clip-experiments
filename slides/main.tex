@@ -691,7 +691,7 @@
         \footnotesize
         \begin{itemize}
           \item TinyCLIP keeps the \emph{first} $k$ units of the image tower; cut from CLIP, the untrained student is at chance ($\approx$10\% on CIFAR-10).
-          \item Fix: rank units by importance on CC3M images and reorder them, so the top $k$ come first. Untrained 75\%: 10.5 $\to$ 36.5.
+          \item Fix: score each unit by how much its output varies on 4096 CC3M images (FLAP~\cite{flap}), then reorder so the top $k$ come first.
         \end{itemize}
       \end{block}
     \end{column}
@@ -766,6 +766,7 @@
     \bibitem{vild} X.~Gu, T.-Y.~Lin, W.~Kuo, Y.~Cui. \emph{Open-vocabulary Object Detection via Vision and Language Knowledge Distillation.} ICLR 2022.
     \bibitem{laion} C.~Schuhmann et al. \emph{LAION-5B: An Open Large-Scale Dataset for Training Next Generation Image-Text Models.} NeurIPS 2022.
     \bibitem{tinyclip} K.~Wu, H.~Peng, Z.~Zhou et al. \emph{TinyCLIP: CLIP Distillation via Affinity Mimicking and Weight Inheritance.} ICCV 2023.
+    \bibitem{flap} Y.~An, X.~Zhao, T.~Yu, M.~Tang, J.~Wang. \emph{Fluctuation-based Adaptive Structured Pruning for Large Language Models.} AAAI 2024.
     \bibitem{kd} G.~Hinton, O.~Vinyals, J.~Dean. \emph{Distilling the Knowledge in a Neural Network.} arXiv:1503.02531, 2015.
   \end{thebibliography}
 \end{frame}
@@ -831,7 +832,8 @@
       \begin{block}{Our fix}
         \footnotesize
         \begin{enumerate}
-          \item Score every channel, head and neuron on CC3M images (activation size, Taylor or FLAP).
+          \item Run 4096 CC3M images once through the image tower and score each unit by how much its output moves the residual stream (FLAP, An et al., 2024):\\
+            {\scriptsize channel $c$: $\mathbb{E}[x_c^2]$; head $h$: $\mathbb{E}\|W_h(o_h-\bar o_h)\|^2$; neuron $j$: $\mathrm{Var}(a_j)\,\|w_j\|^2$}
           \item Permute the weights so the top $k$ come first; the function does not change.
           \item Run TinyCLIP's unchanged ``keep the first $k$'' inheritance and training; rescore before the 75\%$\to$50\% stage.
         \end{enumerate}
@@ -851,7 +853,7 @@
         \textbf{all three, 75\%, importance order} & \textbf{36.5} \\ \bottomrule
       \end{tabular}
       \end{center}
-      {\scriptsize\color{mid} Each cut hurts alone and together they collapse. The importance order is also paired with a bias fix that folds the mean output of the dropped units into the biases. A one-cut 50\% student still collapses, so the fix goes with the multi-stage schedule.}
+      {\scriptsize\color{mid} Each cut hurts alone and together they collapse. The last row uses the activation-size score, paired with a bias fix that folds the mean output of the dropped units into the biases. A one-cut 50\% student still collapses, so the fix goes with the multi-stage schedule.}
     \end{column}
   \end{columns}
 \end{frame}
