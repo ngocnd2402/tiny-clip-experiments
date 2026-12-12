@@ -185,7 +185,7 @@
 \begin{frame}{Model: two encoders, one linear projection each}
   \begin{columns}[T]
     \begin{column}{0.46\textwidth}
-      \textbf{Image encoder} $f_I$: ResNet-50 to $64\times$ width, or ViT-B/32, B/16, L/14.\\[6pt]
+      \textbf{Image encoder} $f_I$: ResNet-50 up to $64\times$ its compute, or ViT-B/32, B/16, L/14.\\[6pt]
       \textbf{Text encoder} $f_T$: Transformer, 12 layers, width 512, about 63M parameters; BPE vocabulary 49,152; max 76 tokens; the feature is read at the \texttt{[EOS]} token.\\[6pt]
       Both towers are trained \hl{from scratch}. A \emph{linear} map (not an MLP) sends each feature to a shared $d_e$-dimensional space.
     \end{column}
