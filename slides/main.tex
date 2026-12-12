@@ -582,18 +582,18 @@
     What changes & bits per weight (e.g.\ 32 $\to$ 8) & number of layers and channels \\[2pt]
     Architecture & the same & smaller \\[2pt]
     Retraining & usually none (post-training) & needed (distillation) \\[2pt]
-    What shrinks & memory; speed only with hardware support & parameters and compute, on any hardware \\ \bottomrule
+    What shrinks & size of the weights; speed only with hardware support & size of the weights and the compute, on any hardware \\ \bottomrule
   \end{tabular}
   \end{center}
   \vspace{4pt}
   \begin{block}{What we measured}
     \footnotesize
     \textbf{Speed} (RTX 2080 Ti, fp16): with 56\% of the parameters, the image tower runs $1.75\times$ and the text tower $1.86\times$ faster.\\[2pt]
-    \textbf{int8 weights} (accuracy only): CLIP $303 \to 152$ MB, TinyCLIP $168 \to 85$ MB; the trained TinyCLIP loses at most 0.2 points.
+    \textbf{int8 weights} (simulated; accuracy measured, speed not): weight size CLIP $303 \to 152$ MB, TinyCLIP $168 \to 85$ MB (parameters $\times$ bytes); the trained TinyCLIP changes by at most 0.2 points.
   \end{block}
   \begin{block}{Reading it}
     \footnotesize
-    In storage, int8 CLIP (152 MB) beats fp16 TinyCLIP (168 MB). TinyCLIP's gain is compute; the two combine (85 MB).
+    Counting the weights only, int8 CLIP (152 MB) is smaller than fp16 TinyCLIP (168 MB). TinyCLIP's gain is compute; the two combine (85 MB).
   \end{block}
 \end{frame}
 
