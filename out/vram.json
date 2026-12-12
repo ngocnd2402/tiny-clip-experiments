@@ -1,0 +1,27 @@
+{
+ "gpu": "NVIDIA GeForce RTX 2080 Ti",
+ "CLIP (teacher)": {
+  "weights_fp16_MB": 294.3,
+  "weights_int8_MB": 144.8,
+  "extra_peak_batch1_image_MB": 9.9,
+  "extra_peak_batch1_text_MB": 9.9,
+  "extra_peak_batch256_image_MB": 322.8,
+  "extra_peak_batch256_text_MB": 333.2
+ },
+ "TinyCLIP 75%": {
+  "weights_fp16_MB": 223.1,
+  "weights_int8_MB": 110.5,
+  "extra_peak_batch1_image_MB": 1.6,
+  "extra_peak_batch1_text_MB": 1.8,
+  "extra_peak_batch256_image_MB": 265.6,
+  "extra_peak_batch256_text_MB": 332.5
+ },
+ "TinyCLIP 50%": {
+  "weights_fp16_MB": 162.1,
+  "weights_int8_MB": 80.7,
+  "extra_peak_batch1_image_MB": 1.5,
+  "extra_peak_batch1_text_MB": 1.8,
+  "extra_peak_batch256_image_MB": 214.0,
+  "extra_peak_batch256_text_MB": 330.2
+ }
+}

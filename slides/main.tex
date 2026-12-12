@@ -575,25 +575,31 @@
 % ================================================================ NEW: QUANTIZATION
 \begin{frame}{Compression versus quantization}
   \begin{center}
-  \small
-  \begin{tabular}{@{}p{3.0cm}p{4.6cm}p{4.6cm}@{}}
+  \footnotesize\renewcommand{\arraystretch}{0.85}
+  \begin{tabular}{@{}p{2.6cm}p{4.8cm}p{5.2cm}@{}}
     \toprule
      & Quantization & TinyCLIP (our part) \\ \midrule
-    What changes & bits per weight (e.g.\ 32 $\to$ 8) & number of layers and channels \\[2pt]
-    Architecture & the same & smaller \\[2pt]
-    Retraining & usually none (post-training) & needed (distillation) \\[2pt]
+    What changes & bits per weight (e.g.\ 32 $\to$ 8) & number of layers and channels \\
+    Architecture & the same & smaller \\
+    Retraining & usually none (post-training) & needed (distillation) \\
     What shrinks & size of the weights; speed only with hardware support & size of the weights and the compute, on any hardware \\ \bottomrule
   \end{tabular}
   \end{center}
-  \vspace{4pt}
-  \begin{block}{What we measured}
+  \begin{block}{What we measured (RTX 2080 Ti, MiB)}
     \footnotesize
-    \textbf{Speed} (RTX 2080 Ti, fp16): with 56\% of the parameters, the image tower runs $1.75\times$ and the text tower $1.86\times$ faster.\\[2pt]
-    \textbf{int8 weights} (simulated; accuracy measured, speed not): weight size CLIP $303 \to 152$ MB, TinyCLIP $168 \to 85$ MB (parameters $\times$ bytes); the trained TinyCLIP changes by at most 0.2 points.
+    \begin{center}\renewcommand{\arraystretch}{0.9}
+    \begin{tabular}{@{}lcccc@{}}
+      \toprule
+       & Weights fp16 & Weights int8 & Image-tower peak, batch 256 & Speed (image / text) \\ \midrule
+      CLIP ViT-B/32 & 294 & 145 & 323 & $1\times$ / $1\times$ \\
+      TinyCLIP 50\% & 162 & 81 & 214 & $1.75\times$ / $1.86\times$ \\ \bottomrule
+    \end{tabular}
+    \end{center}
+    {\scriptsize int8: our own add-on, simulated, applied after training (TinyCLIP itself has no quantization); the trained TinyCLIP moves by at most 0.2 points. int8 speed and activations not measured.}
   \end{block}
   \begin{block}{Reading it}
     \footnotesize
-    Counting the weights only, int8 CLIP (152 MB) is smaller than fp16 TinyCLIP (168 MB). TinyCLIP's gain is compute; the two combine (85 MB).
+    Weight-only int8 halves the weights, nothing else. TinyCLIP shrinks the weights, the image tower's activations and the compute. They are independent and combine (81 MiB); int8 CLIP (145) is smaller than fp16 TinyCLIP (162).
   \end{block}
 \end{frame}
 
