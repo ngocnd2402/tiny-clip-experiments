@@ -1,13 +1,14 @@
 # tiny-clip-experiments
 
-A small-scale re-run of TinyCLIP compression on CLIP ViT-B/32, with three ablations and a comparison against
-int8 quantization. Course project for CS2311 (Selected Topics in Computer Science), group 20.
+A small-scale re-run of TinyCLIP compression on CLIP ViT-B/32, with three ablations, a comparison against
+int8 quantization, and one extension (importance-ordered inheritance). Course project for CS2311 (Selected Topics in Computer Science), group 20.
 
 The method (affinity mimicking, weight inheritance, multi-stage compression) and the training code come from
 [TinyCLIP](https://arxiv.org/abs/2309.12314) (Wu et al., ICCV 2023) and the
 [microsoft/Cream](https://github.com/microsoft/Cream) repository, commit `4a13c4091e78f9abd2160e7e01c02e48c1cf8fb9`.
 That code is used unmodified. This repository contains the single-GPU wrappers, the evaluation code, the
-experiment scripts, the results and the slides. There is no new method here.
+experiment scripts, the results and the slides. The compression recipe is the paper's; the one addition of our own
+is how the image tower is cut before inheritance (see "Extension" below).
 
 ## What we ran
 
@@ -45,6 +46,21 @@ change on the trained TinyCLIP. In storage alone, int8 CLIP is smaller than fp16
 compute: on an RTX 2080 Ti (fp16, batch 256) the image tower runs 1.75x faster and the text tower 1.86x faster.
 The two techniques can be combined.
 
+## Extension: importance-ordered inheritance (T. Phan)
+
+TinyCLIP's manual inheritance keeps the first k channels, heads and MLP neurons of the image tower. Cut from CLIP,
+the untrained student is at chance on CIFAR-10 (about 10%), while cutting the text tower costs almost nothing.
+`src/importance_inherit.py` scores these units on CC3M images (activation size, Taylor or FLAP), permutes the
+source weights so the top k come first (the function is unchanged), and then the unchanged inheritance code keeps
+the top k. `src/diagnose_cuts.py` shows which cuts break the untrained student.
+
+Small-scale result (A100, first 50 shards, 2 epochs per stage, 3 seeds, mean of the runs without bias compensation):
+at 50%, CIFAR-10 65.2 against 54.5 for the first-k cut, CIFAR-100 30.8 against 22.4, Flickr t2i 27.7 against 23.2,
+COCO t2i 12.7 against 10.3; the worst importance-ordered seed beats the best first-k seed in every one of these
+columns. Folding the dropped units' mean output into the biases helps the untrained cut but not the trained student.
+This has not been run at full scale yet, where the first-k baseline is much stronger (CIFAR-100 43.7), so the gap
+may shrink. Details: `KET_QUA_SO_BO.md`, `out/*_preview_extra_s.json`, chain `s` in `src/run_extra.sh`.
+
 ## Differences from the paper
 
 - CC3M instead of LAION-400M (under 1% of the data) and one GPU instead of eight.
@@ -56,7 +72,8 @@ The two techniques can be combined.
 
 ## Status
 
-All runs in the table are complete. Not done yet: a second seed.
+All runs in the table are complete. Not done yet: a second seed for them, and the importance-ordered chain on the
+full CC3M.
 
 Planned analyses, evaluation only:
 
@@ -69,7 +86,9 @@ Planned analyses, evaluation only:
 ```
 src/eval_models.py    build and evaluate models: teacher | inherit | random | ckpt | w8: (int8)
 src/run_all.sh        p75 -> p50, q75 -> q50, r50 on full CC3M
-src/run_extra.sh      t: fixed-temperature plain loss, o: one-cut baseline
+src/run_extra.sh      t: fixed-temperature plain loss, o: one-cut baseline, s: importance-ordered inheritance
+src/importance_inherit.py  reorder the image tower by importance (and fold dropped units into biases) before inheritance
+src/diagnose_cuts.py  which cut of the image tower breaks the untrained student (out/diagnose_cuts.json)
 src/train.sh          single-GPU wrapper around the original training code
 src/run_train.py      entry point that patches missing options without touching base_code
 src/queue_full.sh     queues the runs above on two GPUs
@@ -84,10 +103,14 @@ slides/               seminar slides (beamer); build with bash slides/build.sh (
 2. Create `.venv` with the requirements in `base_code/TinyCLIP` (QuickGELU is required; the teacher is `ViT-B-32@openai`).
 3. Data, not included because of size:
    - CC3M as webdataset shards in `data/cc3m/cc3m-train-{0000..0575}.tar` (see `src/download_cc3m.py`).
-   - CIFAR-10 and CIFAR-100 test sets as parquet under `data/`.
-   - Flickr30k test and COCO val2017 under `../bow_pilot/data` (see `PILOT` in `src/eval_models.py`).
+   - CIFAR-10 test set as parquet in `data/cifar10/test.parquet` (columns `img`, `label`, as in `uoft-cs/cifar10`).
+   - CIFAR-100 test (`cifar/test.parquet`, `uoft-cs/cifar100`), Flickr30k 1k test (`flickr/test.csv` and
+     `flickr/images.zip`, `nlphuji/flickr_1k_test_image_text_retrieval`) and COCO val2017 (`coco/ann.zip` =
+     `annotations_trainval2017.zip`, `coco/val2017.zip`) under `../bow_pilot/data`, or under the folder given by
+     `EVAL_DATA`.
 4. Train: `GPU=0 EPOCHS=3 ONLY=p bash src/run_all.sh` runs the 75% and then the 50% stage of the proposed model.
    Use `ONLY=q` and `ONLY=r` for the plain-loss and random-init baselines.
+   `SEED=1` changes the training seed (default 0). Several jobs on one GPU each need their own `MASTER_PORT`.
 5. Evaluate:
    ```
    python src/eval_models.py teacher \

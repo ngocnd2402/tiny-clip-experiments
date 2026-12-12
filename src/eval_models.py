@@ -3,6 +3,9 @@
 Model specs:
   teacher                       OpenAI CLIP ViT-B/32
   inherit:<config>              pruned copy of the teacher (manual weight inheritance), not trained
+  inherit:<config>:<src config>:<checkpoint>
+                                same, cut from a checkpoint instead of the teacher
+                                (e.g. one written by importance_inherit.py)
   random:<config>               random initialisation, not trained
   ckpt:<config>:<checkpoint>    a trained checkpoint written by the TinyCLIP training code
 
@@ -13,6 +16,7 @@ import argparse
 import csv
 import io
 import json
+import os
 import sys
 import time
 import zipfile
@@ -32,7 +36,8 @@ from open_clip.model import convert_to_new_checkpoint
 from open_clip.tokenizer import tokenize
 from open_clip.weight_inherit import weight_inherit
 
-PILOT = ROOT.parent / "bow_pilot/data"
+# CIFAR-100, Flickr30k and COCO; EVAL_DATA overrides the default location
+PILOT = Path(os.environ.get("EVAL_DATA", ROOT.parent / "bow_pilot/data"))
 DEV = "cuda"
 TEMPLATES = ["a photo of a {}.", "a blurry photo of a {}.", "a photo of the {}.",
              "a photo of a small {}.", "a photo of a large {}.", "a low resolution photo of a {}.",
@@ -87,8 +92,11 @@ def build(spec):
         # QuickGELU, because the weights and the teacher come from OpenAI CLIP
         model, _, preprocess = create_model_and_transforms(config, force_quick_gelu=True)
         if kind == "inherit":
-            teacher, _, _ = create_model_and_transforms("ViT-B-32", "openai")
-            inherit(model, teacher)
+            if path:
+                source, _ = build("ckpt:" + path)
+            else:
+                source, _, _ = create_model_and_transforms("ViT-B-32", "openai")
+            inherit(model, source)
         elif kind == "ckpt":
             state = torch.load(path, map_location="cpu", weights_only=False)
             state = state.get("state_dict", state)

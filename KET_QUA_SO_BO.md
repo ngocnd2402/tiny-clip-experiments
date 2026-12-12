@@ -122,3 +122,68 @@ Kết quả đầy đủ: `out/eval_quant.json`.
 - Plain loss τ cố định 1/50, 50% (t50): 69,9 / 36,3 / 28,5 (Flickr t2i) / 14,7 (COCO t2i); Flickr i2t 38,8; COCO i2t 20,5. So với plain loss τ học được (q50: 69,6 / 33,6 / 28,6 / 14,5): lệch tối đa 2,7 điểm, nên nhiễu do temperature không giải thích được H2.
 - Cắt một lần, không qua 75% (o50, 6 epoch): 74,4 / 42,7 / 41,7 / 20,3; Flickr i2t 56,4; COCO i2t 32,0. So với hai bước (p50: 75,2 / 43,7 / 40,2 / 20,2): CIFAR thấp hơn khoảng 1 điểm, retrieval cao hơn 0 đến 1,5 điểm. Chưa thấy lợi ích của nén nhiều bước ở quy mô này; một seed nên chênh khoảng 1 điểm là nhiễu.
 - Kết quả: `out/eval_extra_t.json`, `out/eval_extra_o.json`.
+
+## Chẩn đoán kế thừa trọng số nhánh ảnh (11/12/2026, A100, chưa train)
+
+Câu hỏi: vì sao student cắt từ CLIP về mức đoán mò ngay khi chưa train, và sửa được không.
+Đo zero-shot CIFAR-10 (1 template, nhánh chữ giữ nguyên của teacher) và cosine giữa embedding ảnh
+của student với của teacher trên 949 ảnh CC3M không dùng để hiệu chỉnh. Teacher: 88,3 / cosine 1,0.
+Hiệu chỉnh trên 4.096 ảnh đầu của shard `cc3m-train-0575`. Script: `src/diagnose_cuts.py`, kết quả: `out/diagnose_cuts.json`.
+
+**Cắt riêng từng chiều (giữ k đầu như code gốc):** residual 768 → 640 còn 29,0; head 12 → 8 còn 33,7;
+MLP 3072 → 2560 còn 47,8, → 2048 còn 10,2. Mỗi chiều đã hỏng nhiều, cộng lại thì sụp.
+
+**Xếp hạng theo độ quan trọng** (hoán vị trọng số để phần quan trọng đứng đầu, không đổi hàm của teacher)
+giúp residual (640: 29,0 → 58,5) và head (8: 33,7 → 63,7), nhưng với MLP xếp theo độ lớn còn tệ hơn (14,2).
+
+**Bù bias** (cộng đầu ra trung bình của head/neuron bị bỏ vào bias của lớp nhận) là chỗ quyết định cho MLP:
+
+| Cắt | k đầu | k đầu + bù | act + bù | flap + bù | taylor + bù |
+|---|---|---|---|---|---|
+| MLP → 2560 | 47,8 | 62,2 | 77,8 | 76,5 | 73,4 |
+| MLP → 2048 | 10,2 | 28,4 | 53,0 | 51,3 | 47,6 |
+| Cả ba, 75% | 10,5 | 11,5 | **36,5** (cos 0,59) | 32,7 (cos **0,61**) | 30,9 (cos 0,56) |
+| Cả ba, 50% | 10,6 | 11,5 | 10,3 | 10,8 | 12,2 |
+
+- Không bù thì xếp theo dao động (flap) làm MLP sụp (10,7): nguyên nhân là lệch trung bình của residual stream, không phải chọn sai neuron.
+- Bù bias cho head gần như không giúp, có khi hại (taylor, 8 head: 63,7 → 49,9). Phần lợi đến từ MLP.
+- Bản 75% chưa train lần đầu thoát mức đoán mò. Kiểm tra đầu-cuối qua `weight_inherit` của code gốc
+  (`eval_models.py inherit:<config>:ViT-B-32:<checkpoint>`): chỉ cắt ảnh 32,8; cắt cả hai nhánh 21,1 (cách cũ 9,8).
+- Bản 50% cắt một lần vẫn sụp: cắt residual 768 → 512 không bù được (đổi thống kê LayerNorm). Vì vậy cách này
+  hợp với lịch nhiều bước: 100% → 75% cắt từ điểm khởi đầu tốt hơn, rồi bước 75% → 50% tính lại trên s75 đã train.
+- Lợi thế khởi đầu có còn sau khi train không: xem mục dưới.
+
+## Kế thừa theo độ quan trọng sau khi train (11/12/2026, A100, bản thử, 3 seed)
+
+Chuỗi `s` (`src/run_extra.sh s`): trước mỗi bước, nhánh ảnh của nguồn được sắp lại theo flap và bù bias cho cấu hình
+đích; bước 75% → 50% tính lại độ quan trọng trên s75 đã train. Chuỗi `p` chạy lại trên cùng A100 để so cùng phần cứng.
+Cùng ngân sách với bản thử cũ: 50 shard đầu, 2 epoch mỗi bước, batch 256, lr 1e-4, warmup 200; seed 0, 1, 2
+(`SEED=` trong `src/train.sh`). Trung bình ± độ lệch chuẩn, CIFAR 1 template, retrieval R@1:
+
+| Model | CIFAR-10 | CIFAR-100 | Flickr i2t | Flickr t2i | COCO i2t | COCO t2i |
+|---|---|---|---|---|---|---|
+| p75 | 65,6 ± 3,3 | 32,1 ± 0,5 | 47,2 ± 1,4 | 36,0 ± 0,3 | 25,1 ± 0,4 | 16,2 ± 0,1 |
+| **s75** | **71,7 ± 1,0** | **37,3 ± 0,9** | **52,3 ± 0,5** | **39,2 ± 0,4** | **28,2 ± 0,8** | **18,4 ± 0,1** |
+| p50 | 54,5 ± 1,8 | 22,4 ± 1,1 | 31,3 ± 0,9 | 23,2 ± 0,3 | 16,0 ± 0,4 | 10,3 ± 0,1 |
+| **s50** | **62,9 ± 3,8** | **30,7 ± 1,0** | **38,3 ± 0,9** | **28,0 ± 0,6** | **19,7 ± 0,4** | **12,8 ± 0,3** |
+| s75 không bù bias | 75,0 ± 0,2 | 39,3 ± 0,5 | 51,4 ± 0,1 | 39,3 ± 0,6 | 29,2 ± 0,2 | 18,6 ± 0,2 |
+| s50 không bù bias | 65,2 ± 1,8 | 30,8 ± 2,2 | 37,4 ± 1,3 | 27,7 ± 0,7 | 19,7 ± 0,2 | 12,7 ± 0,2 |
+
+- **s hơn p ở cả 6 phép đo và cả hai mức.** Ở 50%: +8,4 (CIFAR-10), +8,3 (CIFAR-100), +7,0 / +4,8 (Flickr),
+  +3,7 / +2,5 (COCO). Seed tệ nhất của s vẫn hơn seed tốt nhất của p ở mọi phép đo (CIFAR-10: 59,2 so với 56,5;
+  CIFAR-100: 29,9 so với 23,6). 7 template cho kết quả như vậy (s50 62,6 so với p50 54,9 trên CIFAR-10).
+- s50 dao động mạnh trên CIFAR-10 (seed 0 / 1 / 2: 66,7 / 59,2 / 62,7); dùng số trung bình, không dùng riêng seed 0.
+- **Bù bias không giúp sau khi train** (`COMPENSATE=0`, 3 seed): ở 50% hai bản ngang nhau trong độ dao động
+  (không bù − có bù: +2,3 / +0,1 / −0,9 / −0,3 / 0,0 / −0,1). Ở 75% bản không bù còn hơn trên CIFAR (+3,2 CIFAR-10,
+  +2,0 CIFAR-100; seed tệ nhất không bù 74,7 hơn seed tốt nhất có bù 72,8), retrieval ngang nhau. Bù bias chỉ giúp
+  model khi chưa train (loss bước đầu 4,98 so với 5,48); toàn bộ phần lợi của chuỗi s đến từ việc chọn kênh nào
+  để giữ. Bản không bù cũng hơn p ở cả 6 phép đo và hai mức. Vì vậy `run_extra.sh s` nay mặc định không bù
+  (`COMPENSATE=1` để bật lại); các dòng s75/s50 "có bù" trong bảng chạy với `COMPENSATE=1`.
+- p chạy lại trên A100 (seed 0) gần với bản thử cũ trên 2080 Ti: p50 53,4 / 22,1 / 30,4 / 22,9 / 15,9 / 10,3 so với
+  54,9 / 22,9 / 31,7 / 22,4 / 16,4 / 10,3. Bảng trên chỉ dùng số A100.
+- Ở bước 2, các kênh residual đầu của s75 gần như đã là các kênh quan trọng nhất (năng lượng giữ lại 0,881 với k đầu,
+  0,882 với top-k): thứ tự sắp ở bước 1 còn giữ được sau khi train.
+- 5 chuỗi seed 1/2 và không bù chạy đồng thời trên một A100 (dùng chung với job khác): số tốc độ trong các file p
+  không dùng được.
+- Kết quả: `out/eval_{,seed1_,seed2_}preview_extra_s.json`, `out/eval_nocomp{,_seed1,_seed2}_preview_extra_s.json`,
+  `out/eval_{,seed1_,seed2_}a100_preview_trained_p.json`.
