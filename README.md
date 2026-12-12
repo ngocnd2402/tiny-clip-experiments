@@ -23,6 +23,8 @@ Each compression stage lasts 3 epochs, except where noted.
 | Plain contrastive loss 75% (inheritance + one-hot targets) | 115.4M | 76.9 | 39.0 | 34.1 | 16.5 |
 | Plain contrastive loss 50% | 84.2M | 69.6 | 33.6 | 28.6 | 14.5 |
 | Random initialisation + affinity mimicking (6 epochs) | 84.2M | 45.0 | 16.4 | 15.0 | 7.2 |
+| Plain loss, temperature fixed at 1/50, 50% | 84.2M | 69.9 | 36.3 | 28.5 | 14.7 |
+| One cut to 50%, no 75% stage (6 epochs) | 84.2M | 74.4 | 42.7 | 41.7 | 20.3 |
 
 Zero-shot classification uses a single prompt template; retrieval is image-to-text or text-to-image recall@1
 in percent. The full table with both retrieval directions is in [`KET_QUA_SO_BO.md`](KET_QUA_SO_BO.md) (Vietnamese)
@@ -33,6 +35,8 @@ Findings so far:
 - Affinity mimicking beats the plain loss at the same size (5.6 to 11.6 points on the four columns above at 50%).
 - Random initialisation is far behind inherited weights, even with twice the epochs.
 - The 50% model keeps about 70% of CLIP's retrieval recall and is 20 points lower on CIFAR-100.
+- Fixing the temperature changes the plain loss by at most 2.7 points, so it does not explain the gap above.
+- A single cut to 50% (6 epochs) matches the two-stage schedule within about 1 point; with one seed we do not see a benefit from multi-stage compression at this scale.
 - The "50%" model has 56% of CLIP's parameters, because the 25.3M-parameter token embedding is not pruned.
 
 Compression versus quantization (weight-only int8, symmetric, per output channel, simulated; accuracy is measured,
@@ -52,15 +56,7 @@ The two techniques can be combined.
 
 ## Status
 
-Two runs were still in progress when this was written:
-
-| Run | Purpose | State |
-|---|---|---|
-| `t75` to `t50` | plain loss with the temperature fixed at 1/50 (removes the learned-temperature confound) | `t75` done (`out/eval_extra_t.json`), `t50` running |
-| `o50` | one cut from CLIP to 50%, no 75% stage, 6 epochs | running |
-
-The small-scale (first 50 shards) versions of both are in `out/eval_preview_*.json` and are not comparable with
-the table above.
+All runs in the table are complete. Not done yet: a second seed.
 
 Planned analyses, evaluation only:
 

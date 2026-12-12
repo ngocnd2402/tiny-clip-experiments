@@ -117,3 +117,8 @@ Kết quả đầy đủ: `out/eval_quant.json`.
 ### r50 bản đầy đủ (10/12, 20:00): random init + affinity, 6 epoch
 - 45,0 / 16,4 / 20,6 (Flickr i2t) / 15,0 (Flickr t2i) / 10,7 (COCO i2t) / 7,2 (COCO t2i), so với p50 75,2 / 43,7 / 55,1 / 40,2 / 30,8 / 20,2. Dù gấp đôi số epoch, kém xa: H3 đúng. `out/eval_trained_qr.json`.
 - t75 (plain loss τ cố định, 75%): 75,3 / 41,1 / 45,3 / 34,1 / 24,5 / 16,1 (`out/eval_extra_t.json`). t50 và o50 đang chạy.
+
+### Hai ablation bản đầy đủ (12/12/2026)
+- Plain loss τ cố định 1/50, 50% (t50): 69,9 / 36,3 / 28,5 (Flickr t2i) / 14,7 (COCO t2i); Flickr i2t 38,8; COCO i2t 20,5. So với plain loss τ học được (q50: 69,6 / 33,6 / 28,6 / 14,5): lệch tối đa 2,7 điểm, nên nhiễu do temperature không giải thích được H2.
+- Cắt một lần, không qua 75% (o50, 6 epoch): 74,4 / 42,7 / 41,7 / 20,3; Flickr i2t 56,4; COCO i2t 32,0. So với hai bước (p50: 75,2 / 43,7 / 40,2 / 20,2): CIFAR thấp hơn khoảng 1 điểm, retrieval cao hơn 0 đến 1,5 điểm. Chưa thấy lợi ích của nén nhiều bước ở quy mô này; một seed nên chênh khoảng 1 điểm là nhiễu.
+- Kết quả: `out/eval_extra_t.json`, `out/eval_extra_o.json`.

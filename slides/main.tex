@@ -679,19 +679,19 @@
     Plain loss 75\% (inherit + one-hot) & 115.4M & 76.9 & 39.0 & 34.1 & 16.5 \\
     Plain loss 50\% (inherit + one-hot) & 84.2M & 69.6 & 33.6 & 28.6 & 14.5 \\
     Random init + affinity (6 epochs) & 84.2M & 45.0 & 16.4 & 15.0 & 7.2 \\ \midrule
-    $^\dagger$Plain loss, fixed $\tau=1/50$ & 84.2M & 43.2 & 17.0 & 16.7 & 7.8 \\
-    $^\dagger$One cut, no 75\% stage & 84.2M & 52.4 & 19.9 & 24.4 & 10.8 \\ \bottomrule
+    Plain loss, fixed $\tau=1/50$ & 84.2M & 69.9 & 36.3 & 28.5 & 14.7 \\
+    One cut, no 75\% stage (6 epochs) & 84.2M & 74.4 & 42.7 & 41.7 & 20.3 \\ \bottomrule
   \end{tabular}
   \end{center}
-  {\scriptsize\color{mid} All 576 CC3M shards (2.9M pairs), 3 epochs per stage (6 for random init), one seed. Zero-shot with one template; retrieval R@1 in \%. $^\dagger$Small-scale run (first 50 shards, 2 epochs per stage); the two full runs are still in progress.}
+  {\scriptsize\color{mid} All 576 CC3M shards (2.9M pairs), 3 epochs per stage (6 for random init and for the one cut), one seed. Zero-shot with one template; retrieval R@1 in \%.}
   \vspace{1pt}
   \begin{columns}[T]
     \begin{column}{0.48\textwidth}
       \begin{block}{What it shows}
         \footnotesize
         \begin{itemize}
-          \item H2 holds: at 50\%, affinity mimicking beats the plain loss by 5.6 to 11.6 points on all four columns.
-          \item H1 only in part: 50\% model keeps about 70\% of CLIP's retrieval recall; CIFAR-100 is 20 points lower.
+          \item H2 holds: at 50\%, affinity mimicking beats the plain loss by 5.6 to 11.6 points; fixing $\tau$ changes the plain loss by at most 2.7.
+          \item H1 in part: the 50\% model keeps about 70\% of CLIP's recall; CIFAR-100 is 20 points lower.
         \end{itemize}
       \end{block}
     \end{column}
@@ -699,8 +699,8 @@
       \begin{block}{Why not to over-read it}
         \footnotesize
         \begin{itemize}
-          \item H3 holds: random init, with twice the epochs, is 27 points lower on CIFAR-100 than inheritance. Fixed $\tau$ and one cut are still small-scale.
-          \item One seed, CC3M instead of LAION-400M.
+          \item H3 holds: random init is 27 points lower on CIFAR-100. One cut matches two stages within about 1 point.
+          \item One seed, CC3M not LAION: gaps near 1 point are noise.
         \end{itemize}
       \end{block}
     \end{column}
@@ -725,7 +725,7 @@
       \begin{block}{Plan (report due 10 Jan 2027)}
         \small
         \begin{enumerate}
-          \item Finish the extra runs on all of CC3M (random init, fixed $\tau$, one cut).
+          \item Repeat with a second seed to put a range on the gaps.
           \item Add more zero-shot datasets if time allows.
           \item Analyse H1--H3 and report the limits.
           \item Write the report, with the code and the base code cited.
