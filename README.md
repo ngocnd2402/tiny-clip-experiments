@@ -67,7 +67,7 @@ may shrink. Details: `KET_QUA_SO_BO.md`, `out/*_preview_extra_s.json`, chain `s`
 - Manual weight inheritance only; the automatic (learned-mask) variant is not used.
 - No ImageNet evaluation (access to the dataset is not available to us).
 - Learning rate not tuned, single seed, no confidence intervals.
-- Text layers are chosen by TinyCLIP's `interval_front` rule (step = teacher depth // student depth). In the two-stage
+- The paper (Sec. 3.2) describes manual inheritance as uniformly selecting k text layers and taking the front k image channels. The code differs for the text layers: they are chosen by the `interval_front` rule (step = teacher depth // student depth). In the two-stage
   chain (12 to 9 to 6) every step is 1, so the students keep the first 9 and then the first 6 layers. Only the one-cut
   run (12 to 6) keeps every other layer. A first-k versus uniform ablation for the chain is not done yet.
 

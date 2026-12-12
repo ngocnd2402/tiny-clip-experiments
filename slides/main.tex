@@ -516,9 +516,9 @@
   \begin{columns}[T]
     \begin{column}{0.47\textwidth}
       \centering
-      {\footnotesize\textbf{Image tower:} all 12 layers stay,\\ but each layer gets narrower}\\[4pt]
+      {\footnotesize\textbf{Image tower:} all 12 layers stay,\\ each layer gets smaller}\\[4pt]
       \begin{tikzpicture}[x=1cm,y=1cm]
-        \node[font=\tiny, color=mid, anchor=west] at (0,1.55) {channels $\cdot$ heads $\cdot$ MLP neurons};
+        \node[font=\scriptsize, color=mid, anchor=west] at (0,1.6) {per layer: channels $\cdot$ heads $\cdot$ MLP neurons};
         \draw[fill=wash, draw=mid] (0,0.9) rectangle (2.4,1.2);
         \draw[fill=crimsonwash, draw=crimson, thick] (0,0.45) rectangle (2.0,0.75);
         \draw[fill=crimson!35, draw=crimson, thick] (0,0) rectangle (1.6,0.3);
@@ -529,7 +529,7 @@
         \node[font=\scriptsize, anchor=east] at (-0.1,0.6) {75\%};
         \node[font=\scriptsize, anchor=east] at (-0.1,0.15) {50\%};
       \end{tikzpicture}\\[4pt]
-      {\scriptsize\color{mid} In every layer, each weight matrix keeps its first rows and columns: the first channels, heads and neurons.}
+      {\scriptsize\color{mid} Channel = one number in a token's vector. In every layer, each weight matrix keeps its first rows and columns.}
     \end{column}
     \begin{column}{0.51\textwidth}
       \centering
@@ -557,11 +557,11 @@
     \end{column}
   \end{columns}
   \vspace{4pt}
-  \begin{block}{Rules}
+  \begin{block}{Notes}
     \footnotesize
     \begin{itemize}
+      \item Why two ways: ``the text encoder displays more redundancy in depth, while the image encoder exhibits more redundancy in width'' (Wu et al., Sec. 3.2).
       \item The token embedding ($\approx$25M parameters) is kept whole, so ``50\%'' means 56\% of all parameters.
-      \item Cutting 12 layers to 6 in one go would instead keep every other layer (1, 3, 5, 7, 9, 11).
       \item Keeping the \emph{first} $k$ is simple but not always best; our extension changes this for the image tower.
     \end{itemize}
   \end{block}
