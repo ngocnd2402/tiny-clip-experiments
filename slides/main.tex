@@ -575,32 +575,33 @@
 % ================================================================ NEW: QUANTIZATION
 \begin{frame}{Compression versus quantization}
   \begin{center}
-  \footnotesize\renewcommand{\arraystretch}{0.85}
-  \begin{tabular}{@{}p{2.6cm}p{4.8cm}p{5.2cm}@{}}
+  \renewcommand{\arraystretch}{1.1}
+  \begin{tabular}{@{}p{2.4cm}p{4.4cm}p{4.8cm}@{}}
     \toprule
      & Quantization & TinyCLIP (our part) \\ \midrule
-    What changes & bits per weight (e.g.\ 32 $\to$ 8) & number of layers and channels \\
-    Architecture & the same & smaller \\
-    Retraining & usually none (post-training) & needed (distillation) \\
-    What shrinks & size of the weights; speed only with hardware support & size of the weights and the compute, on any hardware \\ \bottomrule
+    Changes & bits per weight (32 $\to$ 8) & layers and channels \\
+    Retraining & usually none & needed (distillation) \\
+    Shrinks & the weights & the weights and the compute \\ \bottomrule
   \end{tabular}
   \end{center}
-  \begin{block}{What we measured (RTX 2080 Ti, MiB)}
-    \footnotesize
-    \begin{center}\renewcommand{\arraystretch}{0.9}
-    \begin{tabular}{@{}lcccc@{}}
-      \toprule
-       & Weights fp16 & Weights int8 & Image-tower peak, batch 256 & Speed (image / text) \\ \midrule
-      CLIP ViT-B/32 & 294 & 145 & 323 & $1\times$ / $1\times$ \\
-      TinyCLIP 50\% & 162 & 81 & 214 & $1.75\times$ / $1.86\times$ \\ \bottomrule
-    \end{tabular}
-    \end{center}
-    {\scriptsize int8: our own add-on, simulated, applied after training (TinyCLIP itself has no quantization); the trained TinyCLIP moves by at most 0.2 points. int8 speed and activations not measured.}
-  \end{block}
-  \begin{block}{Reading it}
-    \footnotesize
-    Weight-only int8 halves the weights, nothing else. TinyCLIP shrinks the weights, the image tower's activations and the compute. They are independent and combine (81 MiB); int8 CLIP (145) is smaller than fp16 TinyCLIP (162).
-  \end{block}
+  \vspace{4pt}
+  \begin{center}
+  \renewcommand{\arraystretch}{1.1}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    Image encoder & Memory (MiB) & Latency, 1 image (ms) \\ \midrule
+    CLIP (original, fp32) & 592 & 7.5 \\
+    TinyCLIP 50\% (fp32) & 328 & 7.1 \\
+    CLIP fp16 & 297 & 7.2 \\
+    CLIP int8 weights & 162 & 10.4 \\ \bottomrule
+  \end{tabular}
+  \end{center}
+  \vspace{2pt}
+  \small
+  int8 halves the memory, TinyCLIP cuts it by 45\%, and the two combine. With one image the GPU waits on kernel launches, so latency is similar; TinyCLIP's $1.75\times$ speed-up shows at batch 256.
+
+  \vspace{2pt}
+  {\scriptsize\color{mid} RTX 2080 Ti, both towers loaded. int8 is our own add-on (weights only, simulated, no int8 kernels), so it is slower here.}
 \end{frame}
 
 % ================================================================ 24. PROPOSAL: PLAN

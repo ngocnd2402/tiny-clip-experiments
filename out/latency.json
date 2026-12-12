@@ -1,0 +1,54 @@
+{
+ "gpu": "NVIDIA GeForce RTX 2080 Ti",
+ "setup": "image encoder, batch 1, median of 3x200 runs, no autocast",
+ "CLIP (origin, fp32)": {
+  "resident_MiB": 579.6,
+  "peak_MiB": 591.7,
+  "latency_ms": 7.45,
+  "runs_ms": [
+   7.22,
+   7.48,
+   7.45
+  ]
+ },
+ "TinyCLIP 50% (fp32)": {
+  "resident_MiB": 325.2,
+  "peak_MiB": 327.8,
+  "latency_ms": 7.14,
+  "runs_ms": [
+   7.14,
+   7.14,
+   7.17
+  ]
+ },
+ "CLIP fp16": {
+  "resident_MiB": 295.1,
+  "peak_MiB": 297.1,
+  "latency_ms": 7.19,
+  "runs_ms": [
+   7.12,
+   7.19,
+   7.19
+  ]
+ },
+ "CLIP int8 weights": {
+  "resident_MiB": 150.3,
+  "peak_MiB": 161.6,
+  "latency_ms": 10.36,
+  "runs_ms": [
+   10.3,
+   10.36,
+   10.49
+  ]
+ },
+ "TinyCLIP 50% fp16": {
+  "resident_MiB": 162.6,
+  "peak_MiB": 164.4,
+  "latency_ms": 7.49,
+  "runs_ms": [
+   7.49,
+   7.61,
+   7.13
+  ]
+ }
+}
