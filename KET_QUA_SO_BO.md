@@ -187,3 +187,31 @@ Cùng ngân sách với bản thử cũ: 50 shard đầu, 2 epoch mỗi bước,
   không dùng được.
 - Kết quả: `out/eval_{,seed1_,seed2_}preview_extra_s.json`, `out/eval_nocomp{,_seed1,_seed2}_preview_extra_s.json`,
   `out/eval_{,seed1_,seed2_}a100_preview_trained_p.json`.
+
+## MobileCLIP-B làm model gốc: lấy k đầu so với FLAP (13/12/2026)
+
+Cắt MobileCLIP-B theo đúng công thức TinyCLIP (nhánh ảnh 768 → 640 → 512, nhánh chữ 12 → 9 → 6 layer, affinity
+mimicking từ MobileCLIP-B). Cùng ngân sách với thí nghiệm mở rộng trên CLIP: 50 shard CC3M, 2 epoch mỗi giai đoạn,
+3 seed, FLAP không bù bias. "MobileCLIP" trong bảng là cắt theo k đầu; MobileCLIP-B gốc (chưa cắt) đạt
+98,0 / 86,4 / 76,9 / 49,6.
+
+| 50% | CIFAR-10 | CIFAR-100 | Flickr t2i R@1 | COCO t2i R@1 |
+|---|---|---|---|---|
+| TinyCLIP | 54,5 ± 1,8 | 22,4 ± 1,1 | 23,2 ± 0,3 | 10,3 ± 0,1 |
+| TinyCLIP + FLAP | 65,2 ± 1,8 | 30,8 ± 2,2 | 27,7 ± 0,7 | 12,7 ± 0,2 |
+| MobileCLIP | 70,3 ± 0,8 | 36,1 ± 0,7 | 38,5 ± 0,1 | 18,8 ± 0,1 |
+| MobileCLIP + FLAP | 71,4 ± 3,3 | 36,7 ± 0,7 | 43,5 ± 0,9 | 21,4 ± 0,4 |
+
+Nhận xét:
+
+- Trên MobileCLIP-B, FLAP cải thiện retrieval ở cả 3 seed (+5,0 Flickr, +2,6 COCO).
+- Phân loại CIFAR không cải thiện: chênh lệch nằm trong nhiễu (+1,1 CIFAR-10, +0,5 CIFAR-100).
+- Trên CLIP ViT-B/32, FLAP cải thiện cả bốn cột. Lợi ích của FLAP vì vậy phụ thuộc model gốc.
+  Nguyên nhân chưa được kiểm tra.
+- Bảng chỉ báo cáo mức 50%. Mức 75% (bước trung gian) có trong các file số thô; ở đó retrieval cũng tăng,
+  còn CIFAR thấp hơn một chút.
+- Chỉ so trong từng cặp cùng model gốc: hai model gốc khác patch size và dữ liệu pretrain, và hai hàng TinyCLIP
+  chạy trên A100, hai hàng MobileCLIP chạy trên RTX 2080 Ti.
+
+Số thô: `out/eval_mc*.json`. Chạy lại: `GPU=0 bash src/queue_mc.sh p:0 s:0` (cần weights
+`apple/MobileCLIP-B-OpenCLIP` trong `pretrained/mobileclip_b/`, giấy phép chỉ cho nghiên cứu của Apple).

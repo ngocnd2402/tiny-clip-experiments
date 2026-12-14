@@ -25,6 +25,10 @@ into that config will drop to the bias it writes to (bias compensation). The che
 no longer the source model: only the student cut from it is meant to be used.
 src/diagnose_cuts.py measures the effect of each option on untrained students.
 
+The source may be CLIP ViT-B/32 or MobileCLIP-B (src/mobileclip.py): the latter has a convolutional
+stem instead of one patch convolution, no LayerNorm before the first block, GELU, and a bias on
+the output projection.
+
 usage:
   python src/importance_inherit.py teacher --score flap --compensate TinyCLIP-ViT-61M-32-Text-29M \
       --out runs/s_source100.pt
@@ -55,6 +59,27 @@ IMAGE_EXT = ("jpg", "jpeg", "png", "webp")
 WIDTHS = {"75%": 640, "50%": 512}
 
 
+def is_mobileclip(sd):
+    return V + "conv1.6.weight" in sd          # last convolution of the MobileCLIP stem
+
+
+def patch_conv(sd):
+    """Name of the convolution whose output channels are the residual channels."""
+    return "conv1.6" if is_mobileclip(sd) else "conv1"
+
+
+def patch_embed(sd, px):
+    g = lambda k: sd[V + k]
+    if not is_mobileclip(sd):
+        return F.conv2d(px, g("conv1.weight"), stride=g("conv1.weight").shape[-1])
+    x = px
+    for conv, bn, stride in ((0, 1, 4), (3, 4, 2)):
+        x = F.conv2d(x, g(f"conv1.{conv}.weight"), stride=stride)
+        x = F.gelu(F.batch_norm(x, g(f"conv1.{bn}.running_mean"), g(f"conv1.{bn}.running_var"),
+                                g(f"conv1.{bn}.weight"), g(f"conv1.{bn}.bias")))
+    return F.conv2d(x, g("conv1.6.weight"), g("conv1.6.bias"), stride=2)
+
+
 def n_blocks(sd):
     n = 0
     while f"{V}transformer.resblocks.{n}.ln_1.weight" in sd:
@@ -63,11 +88,13 @@ def n_blocks(sd):
 
 
 def vit(sd, px, masks=None, stats=None):
-    """Image tower of OpenAI CLIP (QuickGELU) computed from its state dict, so that every ranked
+    """Image tower of OpenAI CLIP (QuickGELU) or MobileCLIP-B computed from its state dict, so that every ranked
     unit can be multiplied by a mask of ones (Taylor scores) or measured (calibration).
     Heads and MLP width are read from each block, so cut models work too."""
     g = lambda k: sd[V + k]
-    width = g("conv1.weight").shape[0]
+    width = g(patch_conv(sd) + ".weight").shape[0]
+    mobile = is_mobileclip(sd)
+    eps = 1e-6 if mobile else 1e-5
 
     def residual(x):  # every point where the residual stream is read
         if masks is not None:
@@ -77,16 +104,17 @@ def vit(sd, px, masks=None, stats=None):
             stats["res"] += ms / ms.mean()
         return x
 
-    x = F.conv2d(px, g("conv1.weight"), stride=g("conv1.weight").shape[-1]).flatten(2).transpose(1, 2)
+    x = patch_embed(sd, px).flatten(2).transpose(1, 2)
     x = torch.cat([g("class_embedding").expand(len(x), 1, -1), x], 1) + g("positional_embedding")
-    x = F.layer_norm(x, (width,), g("ln_pre.weight"), g("ln_pre.bias"))
+    if not mobile:
+        x = F.layer_norm(x, (width,), g("ln_pre.weight"), g("ln_pre.bias"))
     if stats is not None:
         stats["tokens"] += x.shape[0] * x.shape[1]
     for i in range(n_blocks(sd)):
         b = lambda k: g(f"transformer.resblocks.{i}.{k}")
         heads = b("attn.in_proj_weight").shape[0] // (3 * HEAD_DIM)
         x = residual(x)
-        h = F.layer_norm(x, (width,), b("ln_1.weight"), b("ln_1.bias"))
+        h = F.layer_norm(x, (width,), b("ln_1.weight"), b("ln_1.bias"), eps)
         q, k, v = F.linear(h, b("attn.in_proj_weight"), b("attn.in_proj_bias")).chunk(3, -1)
         split = lambda t: t.unflatten(-1, (heads, HEAD_DIM)).transpose(1, 2)    # B, H, L, D
         o = F.scaled_dot_product_attention(split(q), split(k), split(v))
@@ -101,9 +129,9 @@ def vit(sd, px, masks=None, stats=None):
         x = x + F.linear(o.transpose(1, 2).flatten(2), b("attn.out_proj.weight"), b("attn.out_proj.bias"))
 
         x = residual(x)
-        h = F.layer_norm(x, (width,), b("ln_2.weight"), b("ln_2.bias"))
+        h = F.layer_norm(x, (width,), b("ln_2.weight"), b("ln_2.bias"), eps)
         a = F.linear(h, b("mlp.c_fc.weight"), b("mlp.c_fc.bias"))
-        a = a * torch.sigmoid(1.702 * a)
+        a = F.gelu(a) if mobile else a * torch.sigmoid(1.702 * a)
         if masks is not None:
             a = a * masks["mlp"][i]
         if stats is not None:
@@ -112,12 +140,13 @@ def vit(sd, px, masks=None, stats=None):
             stats["mlp_sq"][i] += a.pow(2).sum((0, 1))
         x = x + F.linear(a, b("mlp.c_proj.weight"), b("mlp.c_proj.bias"))
     x = residual(x)
-    return F.layer_norm(x[:, 0], (width,), g("ln_post.weight"), g("ln_post.bias")) @ g("proj")
+    x = F.layer_norm(x[:, 0], (width,), g("ln_post.weight"), g("ln_post.bias"), eps) @ g("proj")
+    return x + g("proj_bias") if mobile else x
 
 
 def units(sd):
     """Zero tensors with one entry per ranked unit."""
-    width = sd[V + "conv1.weight"].shape[0]
+    width = sd[V + patch_conv(sd) + ".weight"].shape[0]
     L = n_blocks(sd)
     z = lambda *s: torch.zeros(*s, device=E.DEV)
     return {"res": z(width), "head": z(L, width // HEAD_DIM), "mlp": z(L, 4 * width)}
@@ -178,11 +207,16 @@ def permute(sd, order):
 
     r = order["res"]
     width = r.numel()
-    put("conv1.weight", g("conv1.weight")[r])
+    put(patch_conv(sd) + ".weight", g(patch_conv(sd) + ".weight")[r])
+    if is_mobileclip(sd):
+        put("conv1.6.bias", g("conv1.6.bias")[r])
+        # the first two stem convolutions and the output bias do not index residual channels
+        done |= {k for k in sd if k.startswith((V + "conv1.0.", V + "conv1.1.", V + "conv1.3.",
+                                                V + "conv1.4.", V + "proj_bias"))}
     put("class_embedding", g("class_embedding")[r])
     put("positional_embedding", g("positional_embedding")[:, r])
     put("proj", g("proj")[r])
-    for n in ("ln_pre", "ln_post"):
+    for n in ("ln_post",) if is_mobileclip(sd) else ("ln_pre", "ln_post"):
         put(f"{n}.weight", g(f"{n}.weight")[r])
         put(f"{n}.bias", g(f"{n}.bias")[r])
     for i in range(n_blocks(sd)):

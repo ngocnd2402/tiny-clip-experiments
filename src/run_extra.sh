@@ -1,6 +1,9 @@
 #!/bin/bash
 # Two extra ablations, with the same budget as run_all.sh (same data, steps, batch, lr, seed).
-# usage: GPU=3 EPOCHS=2 [NSHARDS=50 PREFIX=preview_ WARMUP=200] bash src/run_extra.sh t|o|s
+# usage: GPU=3 EPOCHS=2 [NSHARDS=50 PREFIX=preview_ WARMUP=200 SOURCE=mobileclip] bash src/run_extra.sh p|t|o|s
+#   p : first-k inheritance, 100% -> 75% -> 50% (the baseline of s, same budget)
+# SOURCE=mobileclip cuts MobileCLIP-B instead of CLIP ViT-B/32 (chains p and s; use a PREFIX
+# such as mc_ so that the run names differ)
 #   t : plain loss with the temperature fixed to 1/50 (as in affinity mimicking), 100% -> 75% -> 50%
 #       (t75 -> t50). Compared with q75 -> q50 it removes the learned-temperature confound of H2.
 #   o : one cut, no intermediate stage: CLIP -> 50% directly with affinity mimicking, 2*EPOCHS
@@ -14,7 +17,7 @@ set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 : "${GPU:?set GPU}" "${EPOCHS:?set EPOCHS}"
-WHICH=${1:?t, o or s}
+WHICH=${1:?p, t, o or s}
 BATCH=${BATCH:-256}
 NSHARDS=${NSHARDS:-576}
 PREFIX=${PREFIX:-}
@@ -24,6 +27,13 @@ SHARDS="cc3m-train-{0000..$(printf %04d $((NSHARDS - 1)))}.tar"
 BIG=TinyCLIP-ViT-61M-32-Text-29M
 SMALL=TinyCLIP-ViT-40M-32-Text-19M
 TEACHER=ViT-B-32@openai
+SORT_SOURCE=teacher
+if [ "${SOURCE:-clip}" = mobileclip ]; then
+  BIG=MobileCLIP-B-75
+  SMALL=MobileCLIP-B-50
+  TEACHER=MobileCLIP-B@$ROOT/pretrained/mobileclip_b/open_clip_pytorch_model.bin
+  SORT_SOURCE=mobileclip
+fi
 COMMON=(--batch-size "$BATCH" --grad-checkpointing --workers 8 --lr 1e-4 --warmup "$WARMUP")
 DISTILL=(--distillation-teacher "$TEACHER" --logit-scale 50)
 FIXED_TAU=(--logit-scale 50)
@@ -66,6 +76,10 @@ sorted_source() {  # source-spec student-config output: reorder the image tower 
 }
 
 case $WHICH in
+  p)
+    train p75 $BIG "$EPOCHS" "${DISTILL[@]}" $(inherit_from $TEACHER); evaluate p75 $BIG
+    train p50 $SMALL "$EPOCHS" "${DISTILL[@]}" $(inherit_from "$(last_ckpt "${PREFIX}p75")"); evaluate p50 $SMALL
+    ;;
   t)
     train t75 $BIG "$EPOCHS" "${FIXED_TAU[@]}" $(inherit_from $TEACHER); evaluate t75 $BIG
     train t50 $SMALL "$EPOCHS" "${FIXED_TAU[@]}" $(inherit_from "$(last_ckpt "${PREFIX}t75")"); evaluate t50 $SMALL
@@ -74,7 +88,7 @@ case $WHICH in
     train o50 $SMALL "$((2 * EPOCHS))" "${DISTILL[@]}" $(inherit_from $TEACHER); evaluate o50 $SMALL
     ;;
   s)  # absolute paths: train.sh runs from base_code/TinyCLIP/src
-    sorted_source teacher $BIG "$ROOT/runs/${PREFIX}s_source100.pt"
+    sorted_source $SORT_SOURCE $BIG "$ROOT/runs/${PREFIX}s_source100.pt"
     train s75 $BIG "$EPOCHS" "${DISTILL[@]}" $(inherit_from "$ROOT/runs/${PREFIX}s_source100.pt"); evaluate s75 $BIG
     sorted_source "ckpt:$BIG:$(last_ckpt "${PREFIX}s75")" $SMALL "$ROOT/runs/${PREFIX}s_source75.pt"
     train s50 $SMALL "$EPOCHS" "${DISTILL[@]}" $(inherit_from "$ROOT/runs/${PREFIX}s_source75.pt"); evaluate s50 $SMALL

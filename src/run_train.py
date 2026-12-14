@@ -4,7 +4,12 @@ The released code reads options that its argument parser never defines when trai
 webdataset shards, and the loader lacks batch_size and len(). All are added here, so base_code
 stays untouched.
 """
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import torch
+import mobileclip  # noqa: F401  registers MobileCLIP-B in open_clip
 import training.data as d
 import training.main as m
 

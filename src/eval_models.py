@@ -2,7 +2,9 @@
 
 Model specs:
   teacher                       OpenAI CLIP ViT-B/32
-  inherit:<config>              pruned copy of the teacher (manual weight inheritance), not trained
+  mobileclip                    released MobileCLIP-B (MOBILECLIP_WEIGHTS)
+  inherit:<config>              pruned copy of the teacher (manual weight inheritance), not trained;
+                                MobileCLIP-B-75/-50 are cut from MobileCLIP-B
   inherit:<config>:<src config>:<checkpoint>
                                 same, cut from a checkpoint instead of the teacher
                                 (e.g. one written by importance_inherit.py)
@@ -23,6 +25,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / "base_code/TinyCLIP/src"))
 
 import numpy as np
@@ -31,6 +34,7 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
+import mobileclip  # noqa: E402,F401  registers MobileCLIP-B in open_clip
 from open_clip import create_model_and_transforms
 from open_clip.model import convert_to_new_checkpoint
 from open_clip.tokenizer import tokenize
@@ -78,6 +82,18 @@ def fake_quantize_int8(model):
         p.copy_((p / scale).round().clamp(-127, 127) * scale)
 
 
+MOBILECLIP = os.environ.get("MOBILECLIP_WEIGHTS",
+                            str(ROOT / "pretrained/mobileclip_b/open_clip_pytorch_model.bin"))
+
+
+def source_model(config):
+    """The released model that <config> is cut from."""
+    name, pretrained = ("MobileCLIP-B", MOBILECLIP) if config.startswith("MobileCLIP") \
+        else ("ViT-B-32", "openai")
+    model, _, preprocess = create_model_and_transforms(name, pretrained)
+    return model, preprocess
+
+
 def build(spec):
     if spec.startswith("w8:"):          # int8 weights on top of any other spec
         model, preprocess = build(spec[3:])
@@ -85,7 +101,9 @@ def build(spec):
         return model, preprocess
     kind, _, rest = spec.partition(":")
     if kind == "teacher":
-        model, _, preprocess = create_model_and_transforms("ViT-B-32", "openai")
+        model, preprocess = source_model("ViT-B-32")
+    elif kind == "mobileclip":
+        model, preprocess = source_model("MobileCLIP-B")
     else:
         config, _, path = rest.partition(":")
         torch.manual_seed(0)
@@ -95,7 +113,7 @@ def build(spec):
             if path:
                 source, _ = build("ckpt:" + path)
             else:
-                source, _, _ = create_model_and_transforms("ViT-B-32", "openai")
+                source, _ = source_model(config)
             inherit(model, source)
         elif kind == "ckpt":
             state = torch.load(path, map_location="cpu", weights_only=False)
